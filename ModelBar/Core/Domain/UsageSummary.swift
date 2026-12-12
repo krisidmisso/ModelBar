@@ -64,4 +64,13 @@ nonisolated struct UsageSummary: Codable, Hashable, Sendable {
         // Constant, already valid; a failure here is a programmer error.
         try! UsageSummary(recordCount: 0, knownCostUSD: 0)
     }
+
+    /// Input plus output tokens for compact menu bar display.
+    ///
+    /// Cached, cache-creation, and reasoning tokens are intentionally excluded:
+    /// sources differ on whether those are already included in input/output,
+    /// so adding them could double count.
+    var displayedTokenCount: Int64 {
+        inputTokens + outputTokens
+    }
 }

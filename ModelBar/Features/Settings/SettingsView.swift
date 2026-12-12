@@ -1,0 +1,103 @@
+import SwiftUI
+
+struct SettingsView: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        Form {
+            Section("Menu Bar") {
+                Picker("Display", selection: displayMode) {
+                    Text("Cost").tag(MenuBarDisplayMode.cost)
+                    Text("Tokens").tag(MenuBarDisplayMode.tokens)
+                    Text("Both").tag(MenuBarDisplayMode.both)
+                }
+                .pickerStyle(.segmented)
+
+                Picker("Refresh interval", selection: refreshInterval) {
+                    ForEach(RefreshInterval.allCases, id: \.self) { interval in
+                        Text(interval.displayName).tag(interval)
+                    }
+                }
+            }
+
+            Section("Discovery") {
+                Toggle("Automatic discovery", isOn: automaticDiscovery)
+            }
+
+            Section("Appearance") {
+                Picker("Appearance", selection: appearance) {
+                    Text("System").tag(AppearanceMode.system)
+                    Text("Light").tag(AppearanceMode.light)
+                    Text("Dark").tag(AppearanceMode.dark)
+                }
+            }
+
+            Section("Currency") {
+                LabeledContent("Currency", value: "USD — fixed for Milestone 1")
+            }
+
+            Section("Data") {
+                Button("Reload Data") {
+                    Task { await model.refresh() }
+                }
+                .disabled(model.isRefreshing)
+
+                if let lastRefresh = model.lastRefreshDate {
+                    LabeledContent(
+                        "Last refresh",
+                        value: lastRefresh.formatted(date: .abbreviated, time: .shortened)
+                    )
+                }
+            }
+        }
+        .formStyle(.grouped)
+        .padding()
+        .frame(maxWidth: 640)
+    }
+
+    private var displayMode: Binding<MenuBarDisplayMode> {
+        Binding(
+            get: { model.settings.menuBarDisplayMode },
+            set: { value in updateSettings { $0.menuBarDisplayMode = value } }
+        )
+    }
+
+    private var refreshInterval: Binding<RefreshInterval> {
+        Binding(
+            get: { model.settings.refreshInterval },
+            set: { value in updateSettings { $0.refreshInterval = value } }
+        )
+    }
+
+    private var automaticDiscovery: Binding<Bool> {
+        Binding(
+            get: { model.settings.automaticDiscoveryEnabled },
+            set: { value in updateSettings { $0.automaticDiscoveryEnabled = value } }
+        )
+    }
+
+    private var appearance: Binding<AppearanceMode> {
+        Binding(
+            get: { model.settings.appearance },
+            set: { value in updateSettings { $0.appearance = value } }
+        )
+    }
+
+    private func updateSettings(_ change: (inout AppSettings) -> Void) {
+        var settings = model.settings
+        change(&settings)
+        Task { await model.updateSettings(settings) }
+    }
+}
+
+extension RefreshInterval {
+    var displayName: String {
+        switch self {
+        case .oneMinute: "1 minute"
+        case .fiveMinutes: "5 minutes"
+        case .fifteenMinutes: "15 minutes"
+        case .thirtyMinutes: "30 minutes"
+        case .oneHour: "1 hour"
+        }
+    }
+}

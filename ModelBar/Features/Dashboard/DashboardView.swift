@@ -5,19 +5,31 @@ enum DashboardWindowID {
 }
 
 struct DashboardView: View {
+    @Environment(AppState.self) private var appState
+
     var body: some View {
-        VStack(spacing: 16) {
-            Image(systemName: "chart.bar.xaxis")
-                .font(.system(size: 42))
-                .foregroundStyle(.tint)
-
-            Text("ModelBar Dashboard")
-                .font(.title2.weight(.semibold))
-
-            Text("Navigation and usage sections arrive in the next phase.")
-                .foregroundStyle(.secondary)
+        NavigationSplitView {
+            List(DashboardSection.allCases, selection: selection) { section in
+                Label(section.title, systemImage: section.systemImage)
+                    .tag(section)
+            }
+            .listStyle(.sidebar)
+            .navigationSplitViewColumnWidth(min: 190, ideal: 210, max: 260)
+            .navigationTitle("ModelBar")
+        } detail: {
+            DashboardDetailView(section: appState.selectedSection)
         }
         .frame(minWidth: 900, minHeight: 600)
-        .padding(40)
+    }
+
+    private var selection: Binding<DashboardSection?> {
+        Binding(
+            get: { appState.selectedSection },
+            set: { newValue in
+                if let newValue {
+                    appState.selectedSection = newValue
+                }
+            }
+        )
     }
 }
