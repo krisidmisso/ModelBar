@@ -16,6 +16,7 @@ final class AppModel {
     private let metadataRepository: MetadataRepository
     private let usageRepository: UsageRepository
     private let settingsRepository: SettingsRepository
+    private let registry: IntegrationRegistry
 
     private(set) var summary: UsageSummary = .zero
     private(set) var integrations: [Integration] = []
@@ -32,13 +33,18 @@ final class AppModel {
         MenuBarLabelFormatter.label(summary: summary, displayMode: settings.menuBarDisplayMode)
     }
 
-    init(database: Database, settingsStore: SettingsStore? = nil) {
+    init(
+        database: Database,
+        settingsStore: SettingsStore? = nil,
+        registry: IntegrationRegistry = .empty
+    ) {
         self.settingsRepository = SettingsRepository(database: database)
         self.settingsStore = settingsStore ?? SettingsStore(repository: settingsRepository)
         self.budgetRepository = BudgetRepository(database: database)
         self.integrationRepository = IntegrationRepository(database: database)
         self.metadataRepository = MetadataRepository(database: database)
         self.usageRepository = UsageRepository(database: database)
+        self.registry = registry
     }
 
     /// Builds the live model, falling back to a temporary in-memory database
@@ -75,6 +81,10 @@ final class AppModel {
         defer { isRefreshing = false }
 
         do {
+            let report = await DiscoveryCoordinator(registry: registry).discoverAll()
+            for integration in report.integrations {
+                try await integrationRepository.save(integration)
+            }
             integrations = try await integrationRepository.integrations()
             lastRefreshDate = Date()
             lastError = nil

@@ -24,6 +24,14 @@ nonisolated struct IntegrationRegistry: Sendable {
         self.storage = storage
     }
 
+    init() {
+        self.storage = [:]
+    }
+
+    static var empty: IntegrationRegistry {
+        IntegrationRegistry()
+    }
+
     func adapter(withID id: String) -> (any UsageSourceAdapter)? {
         storage[id]
     }
