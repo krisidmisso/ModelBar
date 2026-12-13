@@ -50,6 +50,14 @@ nonisolated struct UsageRepository: Sendable {
         try await database.executeBatch(commands)
     }
 
+    /// Builds insert commands so callers can include other writes in the same
+    /// transaction (for example, the sample-data version marker).
+    func insertCommands(_ records: [UsageRecord], isSample: Bool = false) -> [SQLCommand] {
+        records.map { record in
+            SQLCommand(Self.insertSQL, Self.parameters(for: record, isSample: isSample))
+        }
+    }
+
     func records(from: Date, to: Date) async throws -> [UsageRecord] {
         let rows = try await database.query(
             """
@@ -71,6 +79,13 @@ nonisolated struct UsageRepository: Sendable {
 
     func recordCount() async throws -> Int {
         let rows = try await database.query("SELECT COUNT(*) AS count FROM usage_records;")
+        return Int(try rows[0].int64("count"))
+    }
+
+    func sampleRecordCount() async throws -> Int {
+        let rows = try await database.query(
+            "SELECT COUNT(*) AS count FROM usage_records WHERE is_sample = 1;"
+        )
         return Int(try rows[0].int64("count"))
     }
 

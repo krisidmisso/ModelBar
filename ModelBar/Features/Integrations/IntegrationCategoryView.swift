@@ -11,9 +11,7 @@ struct IntegrationCategoryView: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        let items = model.integrations
-            .filter { $0.category == category }
-            .sorted { $0.displayName < $1.displayName }
+        let items = IntegrationList(integrations: model.integrations).items(for: category)
 
         Group {
             if items.isEmpty {

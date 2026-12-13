@@ -17,8 +17,10 @@ final class AppModel {
     private let usageRepository: UsageRepository
     private let settingsRepository: SettingsRepository
     private let registry: IntegrationRegistry
+    private let sampleDataSeeder: SampleDataSeeder?
 
     private(set) var summary: UsageSummary = .zero
+    private(set) var usageRecords: [UsageRecord] = []
     private(set) var integrations: [Integration] = []
     private(set) var isRefreshing = false
     private(set) var lastRefreshDate: Date?
@@ -36,7 +38,8 @@ final class AppModel {
     init(
         database: Database,
         settingsStore: SettingsStore? = nil,
-        registry: IntegrationRegistry = .empty
+        registry: IntegrationRegistry = .empty,
+        sampleDataSeeder: SampleDataSeeder? = nil
     ) {
         self.settingsRepository = SettingsRepository(database: database)
         self.settingsStore = settingsStore ?? SettingsStore(repository: settingsRepository)
@@ -45,6 +48,7 @@ final class AppModel {
         self.metadataRepository = MetadataRepository(database: database)
         self.usageRepository = UsageRepository(database: database)
         self.registry = registry
+        self.sampleDataSeeder = sampleDataSeeder
     }
 
     /// Builds the live model, falling back to a temporary in-memory database
@@ -54,10 +58,18 @@ final class AppModel {
         do {
             let url = try DatabaseLocation.defaultURL()
             let database = try Database(path: url.path)
-            return AppModel(database: database, registry: registry)
+            return AppModel(
+                database: database,
+                registry: registry,
+                sampleDataSeeder: SampleDataSeeder(database: database)
+            )
         } catch {
             let fallback = try! Database(path: ":memory:")
-            let model = AppModel(database: fallback, registry: registry)
+            let model = AppModel(
+                database: fallback,
+                registry: registry,
+                sampleDataSeeder: SampleDataSeeder(database: fallback)
+            )
             model.lastError = "Local storage is unavailable; using temporary data. \(error.localizedDescription)"
             return model
         }
@@ -74,7 +86,20 @@ final class AppModel {
             return
         }
 
+        var sampleDataError: String?
+        if let sampleDataSeeder {
+            do {
+                try await sampleDataSeeder.seedIfNeeded()
+            } catch {
+                sampleDataError = "Could not load sample data: \(error.localizedDescription)"
+            }
+        }
+
         await refresh()
+
+        if let sampleDataError {
+            lastError = sampleDataError
+        }
     }
 
     func refresh() async {
@@ -87,6 +112,7 @@ final class AppModel {
                 try await integrationRepository.save(integration)
             }
             integrations = try await integrationRepository.integrations()
+            try await reloadUsage()
             lastRefreshDate = Date()
             lastError = nil
         } catch {
@@ -101,5 +127,11 @@ final class AppModel {
         } catch {
             lastError = "Could not save settings: \(error.localizedDescription)"
         }
+    }
+
+    private func reloadUsage() async throws {
+        let records = try await usageRepository.allRecords()
+        usageRecords = records
+        summary = try UsageAggregationService().summarize(records)
     }
 }

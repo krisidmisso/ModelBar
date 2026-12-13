@@ -17,14 +17,18 @@ nonisolated struct MetadataRepository: Sendable {
     }
 
     func set(_ value: String, forKey key: String) async throws {
-        try await database.execute(
-            """
-            INSERT INTO app_metadata (key, value) VALUES (?, ?)
-            ON CONFLICT(key) DO UPDATE SET value = excluded.value;
-            """,
-            [.text(key), .text(value)]
-        )
+        try await database.execute(Self.setSQL, [.text(key), .text(value)])
     }
+
+    /// The same upsert as `set`, prepared for an existing atomic batch.
+    static func setCommand(_ value: String, forKey key: String) -> SQLCommand {
+        SQLCommand(setSQL, [.text(key), .text(value)])
+    }
+
+    private static let setSQL = """
+        INSERT INTO app_metadata (key, value) VALUES (?, ?)
+        ON CONFLICT(key) DO UPDATE SET value = excluded.value;
+        """
 
     func removeValue(forKey key: String) async throws {
         try await database.execute(

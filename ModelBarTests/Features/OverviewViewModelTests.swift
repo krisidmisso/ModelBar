@@ -1,0 +1,202 @@
+import Foundation
+import Testing
+@testable import ModelBar
+
+@Suite("OverviewViewModel")
+struct OverviewViewModelTests {
+
+    private var calendar: Calendar {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(secondsFromGMT: 0)!
+        calendar.locale = Locale(identifier: "en_US_POSIX")
+        calendar.firstWeekday = 2
+        return calendar
+    }
+
+    private func date(_ year: Int, _ month: Int, _ day: Int, _ hour: Int = 12) -> Date {
+        var components = DateComponents()
+        components.year = year
+        components.month = month
+        components.day = day
+        components.hour = hour
+        components.timeZone = TimeZone(secondsFromGMT: 0)
+        return calendar.date(from: components)!
+    }
+
+    private func decimal(_ text: String) -> Decimal {
+        Decimal(string: text, locale: Locale(identifier: "en_US_POSIX"))!
+    }
+
+    private func record(
+        timestamp: Date,
+        provider: String? = nil,
+        application: String? = nil,
+        agent: String? = nil,
+        model: String? = "gpt-5",
+        input: Int64 = 100,
+        output: Int64 = 10,
+        cost: Decimal? = nil,
+        costType: CostType = .unknown,
+        status: ReconciliationStatus = .unmatched
+    ) throws -> UsageRecord {
+        try UsageRecord(
+            timestamp: timestamp,
+            provider: provider,
+            application: application,
+            agent: agent,
+            model: model,
+            inputTokens: input,
+            outputTokens: output,
+            costUSD: cost,
+            costType: costType,
+            source: .providerAPI,
+            integrationID: provider ?? application ?? agent ?? "unknown",
+            reconciliationStatus: status
+        )
+    }
+
+    @Test("Today, week, and month spending use calendar boundaries")
+    func calendarWindows() throws {
+        let now = date(2026, 1, 14, 12)
+        let records = [
+            try record(
+                timestamp: date(2026, 1, 14, 9),
+                provider: "openai",
+                cost: decimal("1"),
+                costType: .providerReported
+            ),
+            try record(
+                timestamp: date(2026, 1, 12, 9),
+                provider: "openai",
+                cost: decimal("2"),
+                costType: .providerReported
+            ),
+            try record(
+                timestamp: date(2026, 1, 2, 9),
+                provider: "anthropic",
+                cost: decimal("4"),
+                costType: .providerReported
+            ),
+            try record(
+                timestamp: date(2025, 12, 15, 9),
+                provider: "openai",
+                cost: decimal("8"),
+                costType: .providerReported
+            ),
+        ]
+
+        let overview = try OverviewViewModel(
+            records: records,
+            integrations: [],
+            calendar: calendar,
+            now: now
+        )
+
+        #expect(overview.todaySpend == decimal("1"))
+        #expect(overview.weekSpend == decimal("3"))
+        #expect(overview.monthSpend == decimal("7"))
+        #expect(overview.summary.knownCostUSD == decimal("7"))
+        #expect(overview.summary.recordCount == 3)
+    }
+
+    @Test("Daily usage has one bucket per day for the last 30 days")
+    func dailyBuckets() throws {
+        let now = date(2026, 1, 14, 12)
+        let records = [
+            try record(
+                timestamp: date(2026, 1, 14, 9),
+                provider: "openai",
+                input: 100,
+                output: 10,
+                cost: decimal("1"),
+                costType: .providerReported
+            ),
+        ]
+
+        let overview = try OverviewViewModel(
+            records: records,
+            integrations: [],
+            calendar: calendar,
+            now: now
+        )
+
+        #expect(overview.dailyUsage.count == 30)
+        #expect(overview.dailyUsage.first?.date == date(2025, 12, 16, 0))
+        #expect(overview.dailyUsage.last?.date == date(2026, 1, 14, 0))
+
+        let last = try #require(overview.dailyUsage.last)
+        #expect(last.tokenCount == 110)
+        #expect(last.costUSD == decimal("1"))
+        #expect(overview.dailyUsage.dropLast().allSatisfy { $0.tokenCount == 0 })
+    }
+
+    @Test("Breakdowns group each category and exclude confirmed duplicates")
+    func breakdowns() throws {
+        let now = date(2026, 1, 14, 12)
+        let records = [
+            try record(
+                timestamp: date(2026, 1, 14, 9),
+                provider: "openai",
+                input: 100,
+                output: 10,
+                cost: decimal("1"),
+                costType: .providerReported,
+                status: .matched
+            ),
+            try record(
+                timestamp: date(2026, 1, 14, 9),
+                provider: "openai",
+                input: 100,
+                output: 10,
+                cost: decimal("1"),
+                costType: .providerReported,
+                status: .confirmedDuplicate
+            ),
+            try record(
+                timestamp: date(2026, 1, 14, 8),
+                application: "cursor",
+                input: 50,
+                output: 5
+            ),
+            try record(
+                timestamp: date(2026, 1, 14, 7),
+                agent: "hermes-agent",
+                input: 20,
+                output: 2
+            ),
+        ]
+        let integrations = [
+            Integration(
+                id: "openai",
+                displayName: "OpenAI",
+                category: .provider,
+                subcategory: .provider,
+                status: .supported,
+                metadata: IntegrationMetadata(summary: "Provider.")
+            ),
+        ]
+
+        let overview = try OverviewViewModel(
+            records: records,
+            integrations: integrations,
+            calendar: calendar,
+            now: now
+        )
+
+        #expect(overview.summary.recordCount == 3)
+        let provider = try #require(overview.providerSpend.first)
+        #expect(overview.providerSpend.count == 1)
+        #expect(provider.id == "openai")
+        #expect(provider.title == "OpenAI")
+        #expect(provider.tokenCount == 110)
+        #expect(provider.costUSD == decimal("1"))
+        #expect(provider.recordCount == 1)
+
+        #expect(overview.applicationUsage.map(\.id) == ["cursor"])
+        #expect(overview.applicationUsage.first?.tokenCount == 55)
+        #expect(overview.agentUsage.map(\.id) == ["hermes-agent"])
+        #expect(overview.agentUsage.first?.tokenCount == 22)
+        #expect(overview.modelUsage.map(\.id) == ["gpt-5"])
+        #expect(overview.modelUsage.first?.tokenCount == 187)
+    }
+}
