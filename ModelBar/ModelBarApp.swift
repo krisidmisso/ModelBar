@@ -17,6 +17,7 @@ struct ModelBarApp: App {
             MenuBarPopoverView()
                 .environment(appState)
                 .environment(model)
+                .preferredColorScheme(model.settings.appearance.colorScheme)
         } label: {
             MenuBarLabel()
                 .environment(model)
@@ -27,6 +28,7 @@ struct ModelBarApp: App {
             DashboardView()
                 .environment(appState)
                 .environment(model)
+                .preferredColorScheme(model.settings.appearance.colorScheme)
         }
         .defaultSize(width: 1_100, height: 720)
         .windowResizability(.contentMinSize)

@@ -93,6 +93,11 @@ nonisolated struct UsageRepository: Sendable {
         try await database.execute("DELETE FROM usage_records;")
     }
 
+    /// Removes only rows seeded as sample data, leaving any future real usage.
+    func deleteSamples() async throws {
+        try await database.execute("DELETE FROM usage_records WHERE is_sample = 1;")
+    }
+
     // MARK: - SQL
 
     private static let insertSQL = """

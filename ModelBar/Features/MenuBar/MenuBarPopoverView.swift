@@ -58,7 +58,7 @@ struct MenuBarPopoverView: View {
                 openDashboard(section: .settings)
             }
 
-            Button(model.isRefreshing ? "Reloading…" : "Reload Data") {
+            Button(model.isRefreshing ? "Refreshing…" : "Refresh Now") {
                 Task { await model.refresh() }
             }
             .disabled(model.isRefreshing)

@@ -160,6 +160,32 @@ struct OverviewView: View {
                     )
                 }
             }
+
+            budgetSection
+        }
+    }
+
+    @ViewBuilder
+    private var budgetSection: some View {
+        if !model.budgets.isEmpty {
+            section("Budget Progress") {
+                let progress = (try? BudgetService().progress(
+                    for: model.budgets,
+                    records: model.usageRecords,
+                    now: Date(),
+                    calendar: .current
+                )) ?? []
+                let list = IntegrationList(integrations: model.integrations)
+
+                VStack(spacing: 12) {
+                    ForEach(progress) { item in
+                        BudgetProgressView(
+                            progress: item,
+                            providerName: item.budget.providerID.map { list.displayName(for: $0) }
+                        )
+                    }
+                }
+            }
         }
     }
 

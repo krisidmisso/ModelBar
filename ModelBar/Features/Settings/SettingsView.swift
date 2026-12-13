@@ -3,6 +3,9 @@ import SwiftUI
 struct SettingsView: View {
     @Environment(AppModel.self) private var model
 
+    @State private var confirmingResetSampleData = false
+    @State private var confirmingDeleteUsage = false
+
     var body: some View {
         Form {
             Section("Menu Bar") {
@@ -18,6 +21,7 @@ struct SettingsView: View {
                         Text(interval.displayName).tag(interval)
                     }
                 }
+                .disabled(!model.settings.automaticDiscoveryEnabled)
             }
 
             Section("Discovery") {
@@ -37,7 +41,7 @@ struct SettingsView: View {
             }
 
             Section("Data") {
-                Button("Reload Data") {
+                Button(model.isRefreshing ? "Refreshing…" : "Refresh Now") {
                     Task { await model.refresh() }
                 }
                 .disabled(model.isRefreshing)
@@ -48,11 +52,37 @@ struct SettingsView: View {
                         value: lastRefresh.formatted(date: .abbreviated, time: .shortened)
                     )
                 }
+
+                LabeledContent("Usage records", value: "\(model.usageRecords.count)")
+
+                Button("Reset Sample Data") {
+                    confirmingResetSampleData = true
+                }
+
+                Button("Delete All Usage", role: .destructive) {
+                    confirmingDeleteUsage = true
+                }
             }
         }
         .formStyle(.grouped)
         .padding()
         .frame(maxWidth: 640)
+        .alert("Reset sample data?", isPresented: $confirmingResetSampleData) {
+            Button("Cancel", role: .cancel) {}
+            Button("Reset", role: .destructive) {
+                Task { await model.resetSampleData() }
+            }
+        } message: {
+            Text("Deletes the sample usage and replaces it with a fresh set. Your budgets and settings stay.")
+        }
+        .alert("Delete all usage data?", isPresented: $confirmingDeleteUsage) {
+            Button("Cancel", role: .cancel) {}
+            Button("Delete", role: .destructive) {
+                Task { await model.deleteAllUsage() }
+            }
+        } message: {
+            Text("Removes every usage record. Budgets and settings are kept, and deleted data will not be reseeded.")
+        }
     }
 
     private var displayMode: Binding<MenuBarDisplayMode> {

@@ -18,10 +18,13 @@ final class AppModel {
     private let settingsRepository: SettingsRepository
     private let registry: IntegrationRegistry
     private let sampleDataSeeder: SampleDataSeeder?
+    private let automaticallyRefreshes: Bool
+    private var scheduler: RefreshScheduler?
 
     private(set) var summary: UsageSummary = .zero
     private(set) var usageRecords: [UsageRecord] = []
     private(set) var integrations: [Integration] = []
+    private(set) var budgets: [Budget] = []
     private(set) var isRefreshing = false
     private(set) var lastRefreshDate: Date?
     private(set) var lastError: String?
@@ -39,7 +42,8 @@ final class AppModel {
         database: Database,
         settingsStore: SettingsStore? = nil,
         registry: IntegrationRegistry = .empty,
-        sampleDataSeeder: SampleDataSeeder? = nil
+        sampleDataSeeder: SampleDataSeeder? = nil,
+        automaticallyRefreshes: Bool = false
     ) {
         self.settingsRepository = SettingsRepository(database: database)
         self.settingsStore = settingsStore ?? SettingsStore(repository: settingsRepository)
@@ -49,6 +53,7 @@ final class AppModel {
         self.usageRepository = UsageRepository(database: database)
         self.registry = registry
         self.sampleDataSeeder = sampleDataSeeder
+        self.automaticallyRefreshes = automaticallyRefreshes
     }
 
     /// Builds the live model, falling back to a temporary in-memory database
@@ -61,14 +66,16 @@ final class AppModel {
             return AppModel(
                 database: database,
                 registry: registry,
-                sampleDataSeeder: SampleDataSeeder(database: database)
+                sampleDataSeeder: SampleDataSeeder(database: database),
+                automaticallyRefreshes: true
             )
         } catch {
             let fallback = try! Database(path: ":memory:")
             let model = AppModel(
                 database: fallback,
                 registry: registry,
-                sampleDataSeeder: SampleDataSeeder(database: fallback)
+                sampleDataSeeder: SampleDataSeeder(database: fallback),
+                automaticallyRefreshes: true
             )
             model.lastError = "Local storage is unavailable; using temporary data. \(error.localizedDescription)"
             return model
@@ -100,6 +107,13 @@ final class AppModel {
         if let sampleDataError {
             lastError = sampleDataError
         }
+
+        if automaticallyRefreshes, scheduler == nil {
+            scheduler = RefreshScheduler { [weak self] in
+                await self?.refresh()
+            }
+        }
+        scheduler?.update(policy: RefreshPolicy(settings: settings))
     }
 
     func refresh() async {
@@ -112,6 +126,7 @@ final class AppModel {
                 try await integrationRepository.save(integration)
             }
             integrations = try await integrationRepository.integrations()
+            budgets = try await budgetRepository.budgets()
             try await reloadUsage()
             lastRefreshDate = Date()
             lastError = nil
@@ -123,9 +138,74 @@ final class AppModel {
     func updateSettings(_ settings: AppSettings) async {
         do {
             try await settingsStore.save(settings)
+            scheduler?.update(policy: RefreshPolicy(settings: settings))
             lastError = nil
         } catch {
             lastError = "Could not save settings: \(error.localizedDescription)"
+        }
+    }
+
+    // MARK: - Budgets
+
+    func saveBudget(_ budget: Budget) async {
+        do {
+            try await budgetRepository.save(budget)
+            budgets = try await budgetRepository.budgets()
+            lastError = nil
+        } catch {
+            lastError = "Could not save budget: \(error.localizedDescription)"
+        }
+    }
+
+    func deleteBudget(id: UUID) async {
+        do {
+            try await budgetRepository.delete(id: id)
+            budgets = try await budgetRepository.budgets()
+            lastError = nil
+        } catch {
+            lastError = "Could not delete budget: \(error.localizedDescription)"
+        }
+    }
+
+    // MARK: - Data management
+
+    /// Removes sample usage and clears the version marker so the next launch
+    /// seeds a fresh set. User-created budgets are left untouched.
+    func deleteSampleData() async {
+        do {
+            try await usageRepository.deleteSamples()
+            try await metadataRepository.removeValue(forKey: SampleDataSeeder.versionKey)
+            try await reloadUsage()
+            lastError = nil
+        } catch {
+            lastError = "Could not delete sample data: \(error.localizedDescription)"
+        }
+    }
+
+    /// Deletes current sample usage and immediately reseeds it.
+    func resetSampleData() async {
+        do {
+            try await usageRepository.deleteSamples()
+            try await metadataRepository.removeValue(forKey: SampleDataSeeder.versionKey)
+            if let sampleDataSeeder {
+                try await sampleDataSeeder.seedIfNeeded()
+            }
+            try await reloadUsage()
+            lastError = nil
+        } catch {
+            lastError = "Could not reset sample data: \(error.localizedDescription)"
+        }
+    }
+
+    /// Deletes every usage row but keeps the sample marker, so relaunching does
+    /// not resurrect data the user explicitly removed.
+    func deleteAllUsage() async {
+        do {
+            try await usageRepository.deleteAll()
+            try await reloadUsage()
+            lastError = nil
+        } catch {
+            lastError = "Could not delete usage data: \(error.localizedDescription)"
         }
     }
 
