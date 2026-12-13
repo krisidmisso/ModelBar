@@ -50,13 +50,14 @@ final class AppModel {
     /// Builds the live model, falling back to a temporary in-memory database
     /// only if Application Support is unusable.
     static func live() -> AppModel {
+        let registry = MockIntegrationCatalog.defaultRegistry
         do {
             let url = try DatabaseLocation.defaultURL()
             let database = try Database(path: url.path)
-            return AppModel(database: database)
+            return AppModel(database: database, registry: registry)
         } catch {
             let fallback = try! Database(path: ":memory:")
-            let model = AppModel(database: fallback)
+            let model = AppModel(database: fallback, registry: registry)
             model.lastError = "Local storage is unavailable; using temporary data. \(error.localizedDescription)"
             return model
         }

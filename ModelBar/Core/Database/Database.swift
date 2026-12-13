@@ -4,7 +4,7 @@ import Foundation
 ///
 /// The connection and every statement run on this actor. Callers use the
 /// repository types instead of building SQL themselves.
-nonisolated actor Database {
+actor Database {
     private let connection: SQLiteConnection
     let path: String
 
