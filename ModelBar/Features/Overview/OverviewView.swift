@@ -33,11 +33,13 @@ struct OverviewView: View {
                     } description: {
                         Text("Usage totals will appear here once integrations or sample data provide records.")
                     }
+                    .accessibilityIdentifier(AccessibilityID.overviewEmpty)
                 }
             }
             .padding(24)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
+        .accessibilityIdentifier(AccessibilityID.section(.overview))
         .navigationTitle(DashboardSection.overview.title)
     }
 

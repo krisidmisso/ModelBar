@@ -58,24 +58,31 @@ final class AppModel {
 
     /// Builds the live model, falling back to a temporary in-memory database
     /// only if Application Support is unusable.
-    static func live() -> AppModel {
+    ///
+    /// Under UI testing the model uses a fresh temporary database and leaves
+    /// automatic scheduling off so timers cannot disturb a test run.
+    static func live(options: LaunchOptions = .parse()) -> AppModel {
         let registry = MockIntegrationCatalog.defaultRegistry
         do {
-            let url = try DatabaseLocation.defaultURL()
+            let url = try options.temporaryDatabaseURL() ?? DatabaseLocation.defaultURL()
             let database = try Database(path: url.path)
             return AppModel(
                 database: database,
                 registry: registry,
-                sampleDataSeeder: SampleDataSeeder(database: database),
-                automaticallyRefreshes: true
+                sampleDataSeeder: options.seedsSampleData
+                    ? SampleDataSeeder(database: database)
+                    : nil,
+                automaticallyRefreshes: options.automaticallyRefreshes
             )
         } catch {
             let fallback = try! Database(path: ":memory:")
             let model = AppModel(
                 database: fallback,
                 registry: registry,
-                sampleDataSeeder: SampleDataSeeder(database: fallback),
-                automaticallyRefreshes: true
+                sampleDataSeeder: options.seedsSampleData
+                    ? SampleDataSeeder(database: fallback)
+                    : nil,
+                automaticallyRefreshes: options.automaticallyRefreshes
             )
             model.lastError = "Local storage is unavailable; using temporary data. \(error.localizedDescription)"
             return model

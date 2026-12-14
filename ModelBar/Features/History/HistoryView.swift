@@ -38,11 +38,16 @@ struct HistoryView: View {
                         Button("Clear Filters") { filter = UsageFilter() }
                     }
                 }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .accessibilityElement(children: .contain)
+                .accessibilityIdentifier(AccessibilityID.historyEmpty)
             } else {
                 List(history.records) { record in
                     HistoryRow(record: record, integrations: history.integrations)
                 }
                 .listStyle(.inset)
+                .accessibilityElement(children: .contain)
+                .accessibilityIdentifier(AccessibilityID.historyList)
             }
         }
         .searchable(
@@ -185,6 +190,7 @@ private struct HistoryRow: View {
                     .monospacedDigit()
 
                 CostTypeBadge(costType: record.costType)
+                    .accessibilityIdentifier(AccessibilityID.costBadge(record.costType))
             }
 
             HStack(spacing: 14) {

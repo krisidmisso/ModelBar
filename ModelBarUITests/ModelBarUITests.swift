@@ -1,41 +1,198 @@
-//
-//  ModelBarUITests.swift
-//  ModelBarUITests
-//
-//  Created by Krisid Misso on 12/12/26.
-//
-
 import XCTest
 
+/// End-to-end acceptance tests for the Milestone 1 dashboard.
+///
+/// The app is launched with `--ui-testing` (sample data) or
+/// `--ui-testing-empty` (no usage), which also opens the dashboard and points
+/// the app at a fresh temporary database. Identifiers mirror
+/// `ModelBar/Features/Shared/AccessibilityID.swift`; UI test bundles cannot
+/// import the app module.
 final class ModelBarUITests: XCTestCase {
 
+    private enum ID {
+        static let dashboard = "dashboard"
+        static func sidebarRow(_ section: String) -> String { "sidebar.\(section)" }
+        static func section(_ section: String) -> String { "section.\(section)" }
+        static let overviewEmpty = "overview.empty"
+        static let historyEmpty = "history.empty"
+        static let historyList = "history.list"
+        static let budgetsEmpty = "budgets.empty"
+        static let settingsRefreshNow = "settings.refreshNow"
+        static func integrationRow(_ id: String) -> String { "integration.\(id)" }
+        static func integrationStatus(_ id: String) -> String { "integration.\(id).status" }
+        static func costBadge(_ type: String) -> String { "cost.\(type)" }
+    }
+
     override func setUpWithError() throws {
-        // Put setup code here. This method is called before the invocation of each test method in the class.
-
-        // In UI tests it is usually best to stop immediately when a failure occurs.
         continueAfterFailure = false
-
-        // In UI tests it’s important to set the initial state - such as interface orientation - required for your tests before they run. The setUp method is a good place to do this.
     }
 
-    override func tearDownWithError() throws {
-        // Put teardown code here. This method is called after the invocation of each test method in the class.
-    }
+    // MARK: - Helpers
 
     @MainActor
-    func testExample() throws {
-        // UI tests must launch the application that they test.
+    private func launch(_ arguments: [String]) -> XCUIApplication {
         let app = XCUIApplication()
+        app.launchArguments = arguments
         app.launch()
 
-        // Use XCTAssert and related functions to verify your tests produce the correct results.
+        XCTAssertTrue(
+            app.windows.firstMatch.waitForExistence(timeout: 20),
+            "The dashboard window should open automatically under UI testing"
+        )
+        XCTAssertTrue(
+            element(ID.dashboard, in: app).waitForExistence(timeout: 10),
+            "The dashboard root should be exposed to accessibility"
+        )
+        return app
     }
 
     @MainActor
-    func testLaunchPerformance() throws {
-        // This measures how long it takes to launch your application.
-        measure(metrics: [XCTApplicationLaunchMetric()]) {
-            XCUIApplication().launch()
+    private func element(_ identifier: String, in app: XCUIApplication) -> XCUIElement {
+        app.descendants(matching: .any).matching(identifier: identifier).firstMatch
+    }
+
+    @MainActor
+    private func waitForSection(
+        _ section: String,
+        in app: XCUIApplication,
+        timeout: TimeInterval = 10
+    ) {
+        if section == "history" {
+            let list = element(ID.historyList, in: app)
+            let empty = element(ID.historyEmpty, in: app)
+            let deadline = Date().addingTimeInterval(timeout)
+            while Date() < deadline {
+                if list.exists || empty.exists { return }
+                RunLoop.current.run(until: Date().addingTimeInterval(0.2))
+            }
+            XCTFail("Section history should be visible")
+            return
+        }
+
+        XCTAssertTrue(
+            element(ID.section(section), in: app).waitForExistence(timeout: timeout),
+            "Section \(section) should be visible"
+        )
+    }
+
+    @MainActor
+    private func select(_ section: String, in app: XCUIApplication) {
+        let row = element(ID.sidebarRow(section), in: app)
+        XCTAssertTrue(row.waitForExistence(timeout: 10), "Sidebar row \(section) should exist")
+        // SwiftUI sidebar rows expose the label as a static text; clicking the
+        // element's center selects the enclosing outline row reliably.
+        row.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).click()
+    }
+
+    // MARK: - Tests
+
+    @MainActor
+    func testDashboardNavigatesEverySectionWithSampleData() throws {
+        let app = launch(["--ui-testing"])
+
+        waitForSection("overview", in: app)
+        XCTAssertTrue(
+            app.staticTexts["Last 30 Days"].waitForExistence(timeout: 10),
+            "Seeded usage should populate the overview summary"
+        )
+
+        select("providers", in: app)
+        waitForSection("providers", in: app)
+        XCTAssertTrue(
+            element(ID.integrationRow("openai"), in: app).waitForExistence(timeout: 10),
+            "OpenAI should be listed as a provider"
+        )
+
+        select("applications", in: app)
+        waitForSection("applications", in: app)
+        XCTAssertTrue(
+            element(ID.integrationRow("claude-code"), in: app).waitForExistence(timeout: 10),
+            "Claude Code should be listed as an application"
+        )
+
+        select("agents", in: app)
+        waitForSection("agents", in: app)
+        XCTAssertTrue(
+            element(ID.integrationRow("hermes-agent"), in: app).waitForExistence(timeout: 10),
+            "Hermes Agent should be listed as an agent"
+        )
+
+        select("history", in: app)
+        waitForSection("history", in: app)
+        XCTAssertTrue(
+            element(ID.historyList, in: app).waitForExistence(timeout: 10),
+            "Seeded usage should fill the history list"
+        )
+
+        select("budgets", in: app)
+        XCTAssertTrue(
+            element(ID.budgetsEmpty, in: app).waitForExistence(timeout: 10),
+            "Budgets start empty until the user adds one"
+        )
+
+        select("settings", in: app)
+        waitForSection("settings", in: app)
+        XCTAssertTrue(
+            app.buttons[ID.settingsRefreshNow].waitForExistence(timeout: 10),
+            "Settings should expose the manual refresh action"
+        )
+    }
+
+    @MainActor
+    func testEmptyModeShowsEmptyStates() throws {
+        let app = launch(["--ui-testing-empty"])
+
+        XCTAssertTrue(
+            element(ID.overviewEmpty, in: app).waitForExistence(timeout: 10),
+            "Overview should show its empty state without usage"
+        )
+        waitForSection("overview", in: app)
+
+        select("history", in: app)
+        XCTAssertTrue(
+            element(ID.historyEmpty, in: app).waitForExistence(timeout: 10),
+            "History should show its empty state without usage"
+        )
+    }
+
+    @MainActor
+    func testIntegrationRowsShowStatusAndCapabilities() throws {
+        let app = launch(["--ui-testing"])
+
+        select("providers", in: app)
+        let openAIRow = element(ID.integrationRow("openai"), in: app)
+        XCTAssertTrue(openAIRow.waitForExistence(timeout: 10))
+
+        let status = element(ID.integrationStatus("openai"), in: app)
+        XCTAssertTrue(status.waitForExistence(timeout: 10))
+        let statusLabel = status.label.isEmpty ? (status.value as? String ?? "") : status.label
+        XCTAssertTrue(
+            statusLabel.contains("Supported"),
+            "Status badge should expose its status, got label=\(status.label) value=\(String(describing: status.value))"
+        )
+
+        XCTAssertTrue(
+            openAIRow.staticTexts["Cost"].exists,
+            "OpenAI declares actual-cost support"
+        )
+        XCTAssertTrue(
+            openAIRow.staticTexts["Tokens"].exists,
+            "OpenAI declares token-breakdown support"
+        )
+    }
+
+    @MainActor
+    func testHistoryDistinguishesCostTypes() throws {
+        let app = launch(["--ui-testing"])
+
+        select("history", in: app)
+        XCTAssertTrue(element(ID.historyList, in: app).waitForExistence(timeout: 10))
+
+        for costType in ["providerReported", "calculated", "unknown"] {
+            XCTAssertTrue(
+                element(ID.costBadge(costType), in: app).waitForExistence(timeout: 10),
+                "History should show the \(costType) cost badge"
+            )
         }
     }
 }

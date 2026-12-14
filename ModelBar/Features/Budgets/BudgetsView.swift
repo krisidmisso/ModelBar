@@ -31,6 +31,7 @@ struct BudgetsView: View {
                 } actions: {
                     Button("Add Budget") { editorTarget = .new }
                 }
+                .accessibilityIdentifier(AccessibilityID.budgetsEmpty)
             } else {
                 ScrollView {
                     VStack(spacing: 16) {
@@ -46,6 +47,7 @@ struct BudgetsView: View {
                     .padding(24)
                     .frame(maxWidth: 720, alignment: .leading)
                 }
+                .accessibilityIdentifier(AccessibilityID.section(.budgets))
             }
         }
         .toolbar {

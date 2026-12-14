@@ -5,9 +5,12 @@ struct ModelBarApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     @State private var appState = AppState()
     @State private var model: AppModel
+    private let launchesForUITesting: Bool
 
     init() {
-        let model = AppModel.live()
+        let options = LaunchOptions.parse()
+        launchesForUITesting = options.isUITesting
+        let model = AppModel.live(options: options)
         _model = State(initialValue: model)
         Task { await model.start() }
     }
@@ -21,6 +24,11 @@ struct ModelBarApp: App {
         } label: {
             MenuBarLabel()
                 .environment(model)
+                .background {
+                    if launchesForUITesting {
+                        DashboardAutoOpener()
+                    }
+                }
         }
         .menuBarExtraStyle(.window)
 

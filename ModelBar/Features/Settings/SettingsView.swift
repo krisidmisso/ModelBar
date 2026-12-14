@@ -45,6 +45,7 @@ struct SettingsView: View {
                     Task { await model.refresh() }
                 }
                 .disabled(model.isRefreshing)
+                .accessibilityIdentifier(AccessibilityID.settingsRefreshNow)
 
                 if let lastRefresh = model.lastRefreshDate {
                     LabeledContent(
@@ -54,6 +55,7 @@ struct SettingsView: View {
                 }
 
                 LabeledContent("Usage records", value: "\(model.usageRecords.count)")
+                    .accessibilityIdentifier(AccessibilityID.settingsUsageCount)
 
                 Button("Reset Sample Data") {
                     confirmingResetSampleData = true
@@ -67,6 +69,7 @@ struct SettingsView: View {
         .formStyle(.grouped)
         .padding()
         .frame(maxWidth: 640)
+        .accessibilityIdentifier(AccessibilityID.section(.settings))
         .alert("Reset sample data?", isPresented: $confirmingResetSampleData) {
             Button("Cancel", role: .cancel) {}
             Button("Reset", role: .destructive) {

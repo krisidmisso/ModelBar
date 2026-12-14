@@ -20,10 +20,12 @@ struct IntegrationCategoryView: View {
                 } description: {
                     Text(emptyMessage)
                 }
+                .accessibilityIdentifier(AccessibilityID.section(category.dashboardSection))
             } else {
                 List(items) { integration in
                     IntegrationRow(integration: integration)
                 }
+                .accessibilityIdentifier(AccessibilityID.section(category.dashboardSection))
             }
         }
     }
@@ -54,8 +56,13 @@ private struct IntegrationRow: View {
             Spacer()
 
             IntegrationStatusBadge(status: integration.status)
+                .accessibilityIdentifier(
+                    AccessibilityID.integrationStatus(integration.id)
+                )
         }
         .padding(.vertical, 4)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier(AccessibilityID.integrationRow(integration.id))
     }
 }
 
