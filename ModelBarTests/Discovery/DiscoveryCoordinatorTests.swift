@@ -211,4 +211,72 @@ struct DiscoveryCoordinatorTests {
         #expect(!String(describing: report).contains("secret"))
         #expect(!String(describing: report).contains("sk-"))
     }
+
+    @Test("Missing required credential marks integration as needs authentication")
+    func missingCredentialNeedsAuthentication() async throws {
+        let adapter = CredentialRequiringAdapter(
+            id: "openai",
+            credentialRequirement: CredentialRequirement(kind: "apiKey", label: "API Key"),
+            result: discoveryResult(id: "openai", status: .supported)
+        )
+        let store = InMemoryCredentialStore()
+        let coordinator = DiscoveryCoordinator(
+            registry: try IntegrationRegistry(adapters: [adapter]),
+            credentialStore: store
+        )
+
+        let report = await coordinator.discoverAll()
+
+        #expect(report.integrations.first?.status == .supported)
+        #expect(report.integrations.first?.connectionState == .needsAuthentication)
+    }
+
+    @Test("Stored required credential marks integration as connected")
+    func storedCredentialConnects() async throws {
+        let adapter = CredentialRequiringAdapter(
+            id: "openai",
+            credentialRequirement: CredentialRequirement(kind: "apiKey", label: "API Key"),
+            result: discoveryResult(id: "openai", status: .supported)
+        )
+        let store = InMemoryCredentialStore()
+        try await store.storeCredential("secret-value", integrationID: "openai", kind: "apiKey")
+        let coordinator = DiscoveryCoordinator(
+            registry: try IntegrationRegistry(adapters: [adapter]),
+            credentialStore: store
+        )
+
+        let report = await coordinator.discoverAll()
+
+        #expect(report.integrations.first?.connectionState == .connected)
+        #expect(!String(describing: report).contains("secret-value"))
+    }
+}
+
+nonisolated struct CredentialRequiringAdapter: UsageSourceAdapter {
+    let id: String
+    let displayName: String
+    let category: IntegrationCategory
+    let subcategory: IntegrationSubcategory
+    let metadata: IntegrationMetadata
+    let credentialRequirement: CredentialRequirement?
+    let result: DiscoveryResult
+
+    init(
+        id: String,
+        credentialRequirement: CredentialRequirement?,
+        result: DiscoveryResult,
+        category: IntegrationCategory = .provider
+    ) {
+        self.id = id
+        self.displayName = id.capitalized
+        self.category = category
+        self.subcategory = .provider
+        self.metadata = IntegrationMetadata(summary: "Credential fixture")
+        self.credentialRequirement = credentialRequirement
+        self.result = result
+    }
+
+    func discover() async throws -> DiscoveryResult { result }
+    func capabilities() async -> UsageCapabilities { result.capabilities }
+    func fetchUsage(from: Date, to: Date) async throws -> [UsageRecord] { [] }
 }

@@ -13,7 +13,7 @@ nonisolated enum MockProviders {
             category: .provider,
             subcategory: .provider,
             status: .supported,
-            connectionState: .simulated,
+            connectionState: .notConnected,
             metadata: IntegrationMetadata(
                 vendor: "OpenAI",
                 summary: "Organization usage, token breakdowns, and reported cost.",
@@ -65,7 +65,8 @@ nonisolated enum MockProviders {
                     reasoning: 1_200,
                     externalRequestID: "req_oai_003"
                 ),
-            ]
+            ],
+            credentialRequirement: CredentialRequirement(kind: "apiKey", label: "API Key")
         )
     }
 
@@ -76,7 +77,7 @@ nonisolated enum MockProviders {
             category: .provider,
             subcategory: .provider,
             status: .supported,
-            connectionState: .simulated,
+            connectionState: .notConnected,
             metadata: IntegrationMetadata(
                 vendor: "Anthropic",
                 summary: "Claude usage with cache-aware token detail and reported cost.",
@@ -117,7 +118,8 @@ nonisolated enum MockProviders {
                     cacheCreation: 2_000,
                     externalRequestID: "req_ant_002"
                 ),
-            ]
+            ],
+            credentialRequirement: CredentialRequirement(kind: "apiKey", label: "API Key")
         )
     }
 
@@ -128,7 +130,7 @@ nonisolated enum MockProviders {
             category: .provider,
             subcategory: .provider,
             status: .partiallySupported,
-            connectionState: .simulated,
+            connectionState: .notConnected,
             metadata: IntegrationMetadata(
                 vendor: "Google",
                 summary: "Gemini token usage. Per-request cost is not exposed by the source.",
@@ -160,7 +162,8 @@ nonisolated enum MockProviders {
                     output: 900,
                     session: "sess-gem-2"
                 ),
-            ]
+            ],
+            credentialRequirement: CredentialRequirement(kind: "apiKey", label: "API Key")
         )
     }
 
@@ -171,7 +174,7 @@ nonisolated enum MockProviders {
             category: .provider,
             subcategory: .provider,
             status: .supported,
-            connectionState: .simulated,
+            connectionState: .notConnected,
             metadata: IntegrationMetadata(
                 vendor: "OpenRouter",
                 summary: "Multi-model routing with per-request reported cost.",
@@ -210,7 +213,8 @@ nonisolated enum MockProviders {
                     session: "sess-or-2",
                     externalRequestID: "gen-002"
                 ),
-            ]
+            ],
+            credentialRequirement: CredentialRequirement(kind: "apiKey", label: "API Key")
         )
     }
 }

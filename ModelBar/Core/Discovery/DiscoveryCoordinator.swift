@@ -18,9 +18,11 @@ nonisolated struct DiscoveryReport: Equatable, Sendable {
 /// the coordinator never promotes `detected` to `supported`.
 nonisolated struct DiscoveryCoordinator: Sendable {
     let registry: IntegrationRegistry
+    let credentialStore: (any CredentialStore)?
 
-    init(registry: IntegrationRegistry) {
+    init(registry: IntegrationRegistry, credentialStore: (any CredentialStore)? = nil) {
         self.registry = registry
+        self.credentialStore = credentialStore
     }
 
     func discoverAll(now: Date = Date()) async -> DiscoveryReport {
@@ -30,7 +32,7 @@ nonisolated struct DiscoveryCoordinator: Sendable {
         await withTaskGroup(of: DiscoveryItem.self) { group in
             for adapter in adapters {
                 group.addTask {
-                    await Self.discover(adapter: adapter, now: now)
+                    await self.discover(adapter: adapter, now: now)
                 }
             }
             for await item in group {
@@ -55,12 +57,13 @@ nonisolated struct DiscoveryCoordinator: Sendable {
         return DiscoveryReport(integrations: integrations, failures: failures)
     }
 
-    private static func discover(
+    private func discover(
         adapter: any UsageSourceAdapter,
         now: Date
     ) async -> DiscoveryItem {
         do {
             let result = try await adapter.discover()
+            let connection = await connectionState(for: adapter)
             return .success(
                 Integration(
                     id: adapter.id,
@@ -68,7 +71,7 @@ nonisolated struct DiscoveryCoordinator: Sendable {
                     category: adapter.category,
                     subcategory: adapter.subcategory,
                     status: result.status,
-                    connectionState: .notConnected,
+                    connectionState: connection,
                     metadata: adapter.metadata,
                     capabilities: result.capabilities,
                     lastDiscoveredAt: result.detectedAt
@@ -83,7 +86,7 @@ nonisolated struct DiscoveryCoordinator: Sendable {
                 category: adapter.category,
                 subcategory: adapter.subcategory,
                 status: .error,
-                connectionState: .notConnected,
+                connectionState: .error,
                 metadata: adapter.metadata,
                 capabilities: capabilities,
                 lastDiscoveredAt: now,
@@ -93,6 +96,19 @@ nonisolated struct DiscoveryCoordinator: Sendable {
                 integration,
                 DiscoveryFailure(integrationID: adapter.id, message: message)
             )
+        }
+    }
+
+    private func connectionState(for adapter: any UsageSourceAdapter) async -> IntegrationConnectionState {
+        guard let requirement = adapter.credentialRequirement else {
+            return adapter.defaultConnectionState
+        }
+        guard let credentialStore else { return .needsAuthentication }
+        do {
+            let has = try await credentialStore.hasCredential(integrationID: adapter.id, kind: requirement.kind)
+            return has ? .connected : .needsAuthentication
+        } catch {
+            return .error
         }
     }
 

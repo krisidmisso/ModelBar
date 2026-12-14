@@ -155,6 +155,7 @@ nonisolated struct MockIntegrationDefinition: Identifiable, Hashable, Sendable {
     let capabilities: UsageCapabilities
     let usageSource: UsageSource
     let samples: [MockUsageSample]
+    let credentialRequirement: CredentialRequirement?
 
     init(
         id: String,
@@ -166,7 +167,8 @@ nonisolated struct MockIntegrationDefinition: Identifiable, Hashable, Sendable {
         metadata: IntegrationMetadata,
         capabilities: UsageCapabilities = UsageCapabilities(),
         usageSource: UsageSource,
-        samples: [MockUsageSample] = []
+        samples: [MockUsageSample] = [],
+        credentialRequirement: CredentialRequirement? = nil
     ) {
         self.id = id
         self.displayName = displayName
@@ -178,6 +180,7 @@ nonisolated struct MockIntegrationDefinition: Identifiable, Hashable, Sendable {
         self.capabilities = capabilities
         self.usageSource = usageSource
         self.samples = samples
+        self.credentialRequirement = credentialRequirement
     }
 }
 
@@ -199,6 +202,8 @@ nonisolated struct MockIntegrationAdapter: UsageSourceAdapter, Hashable {
     var category: IntegrationCategory { definition.category }
     var subcategory: IntegrationSubcategory { definition.subcategory }
     var metadata: IntegrationMetadata { definition.metadata }
+    var credentialRequirement: CredentialRequirement? { definition.credentialRequirement }
+    var defaultConnectionState: IntegrationConnectionState { definition.connectionState }
 
     func discover() async throws -> DiscoveryResult {
         DiscoveryResult(

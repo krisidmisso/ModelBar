@@ -20,6 +20,7 @@ final class AppModel {
     private let sampleDataSeeder: SampleDataSeeder?
     private let automaticallyRefreshes: Bool
     private var scheduler: RefreshScheduler?
+    let credentialStore: any CredentialStore
 
     private(set) var summary: UsageSummary = .zero
     private(set) var usageRecords: [UsageRecord] = []
@@ -43,7 +44,8 @@ final class AppModel {
         settingsStore: SettingsStore? = nil,
         registry: IntegrationRegistry = .empty,
         sampleDataSeeder: SampleDataSeeder? = nil,
-        automaticallyRefreshes: Bool = false
+        automaticallyRefreshes: Bool = false,
+        credentialStore: (any CredentialStore)? = InMemoryCredentialStore()
     ) {
         self.settingsRepository = SettingsRepository(database: database)
         self.settingsStore = settingsStore ?? SettingsStore(repository: settingsRepository)
@@ -54,6 +56,7 @@ final class AppModel {
         self.registry = registry
         self.sampleDataSeeder = sampleDataSeeder
         self.automaticallyRefreshes = automaticallyRefreshes
+        self.credentialStore = credentialStore ?? InMemoryCredentialStore()
     }
 
     /// Builds the live model, falling back to a temporary in-memory database
@@ -63,6 +66,9 @@ final class AppModel {
     /// automatic scheduling off so timers cannot disturb a test run.
     static func live(options: LaunchOptions = .parse()) -> AppModel {
         let registry = MockIntegrationCatalog.defaultRegistry
+        let credentialStore: any CredentialStore = options.isUITesting
+            ? InMemoryCredentialStore()
+            : KeychainCredentialStore()
         do {
             let url = try options.temporaryDatabaseURL() ?? DatabaseLocation.defaultURL()
             let database = try Database(path: url.path)
@@ -72,7 +78,8 @@ final class AppModel {
                 sampleDataSeeder: options.seedsSampleData
                     ? SampleDataSeeder(database: database)
                     : nil,
-                automaticallyRefreshes: options.automaticallyRefreshes
+                automaticallyRefreshes: options.automaticallyRefreshes,
+                credentialStore: credentialStore
             )
         } catch {
             let fallback = try! Database(path: ":memory:")
@@ -82,7 +89,8 @@ final class AppModel {
                 sampleDataSeeder: options.seedsSampleData
                     ? SampleDataSeeder(database: fallback)
                     : nil,
-                automaticallyRefreshes: options.automaticallyRefreshes
+                automaticallyRefreshes: options.automaticallyRefreshes,
+                credentialStore: credentialStore
             )
             model.lastError = "Local storage is unavailable; using temporary data. \(error.localizedDescription)"
             return model
@@ -128,7 +136,7 @@ final class AppModel {
         defer { isRefreshing = false }
 
         do {
-            let report = await DiscoveryCoordinator(registry: registry).discoverAll()
+            let report = await DiscoveryCoordinator(registry: registry, credentialStore: credentialStore).discoverAll()
             for integration in report.integrations {
                 try await integrationRepository.save(integration)
             }
@@ -171,6 +179,28 @@ final class AppModel {
             lastError = nil
         } catch {
             lastError = "Could not delete budget: \(error.localizedDescription)"
+        }
+    }
+
+    // MARK: - Credentials
+
+    func saveCredential(_ value: String, for integrationID: String, kind: String = "apiKey") async {
+        do {
+            try await credentialStore.storeCredential(value, integrationID: integrationID, kind: kind)
+            await refresh()
+            lastError = nil
+        } catch {
+            lastError = "Could not save credential: \(error.localizedDescription)"
+        }
+    }
+
+    func deleteCredential(for integrationID: String, kind: String = "apiKey") async {
+        do {
+            try await credentialStore.deleteCredential(integrationID: integrationID, kind: kind)
+            await refresh()
+            lastError = nil
+        } catch {
+            lastError = "Could not delete credential: \(error.localizedDescription)"
         }
     }
 

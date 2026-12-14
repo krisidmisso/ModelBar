@@ -23,6 +23,17 @@ nonisolated protocol UsageSourceAdapter: Sendable {
     /// Returns what usage data this integration can provide right now.
     func capabilities() async -> UsageCapabilities
 
+    /// Credential needed to connect this integration, if any.
+    var credentialRequirement: CredentialRequirement? { get }
+
+    /// Connection state to report when no credential flow applies.
+    var defaultConnectionState: IntegrationConnectionState { get }
+
     /// Fetches normalized usage records in the given interval.
     func fetchUsage(from: Date, to: Date) async throws -> [UsageRecord]
+}
+
+nonisolated extension UsageSourceAdapter {
+    var credentialRequirement: CredentialRequirement? { nil }
+    var defaultConnectionState: IntegrationConnectionState { .notConnected }
 }
