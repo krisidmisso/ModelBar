@@ -1,0 +1,254 @@
+import Foundation
+import Observation
+
+/// Application-wide state shared by the menu bar and dashboard.
+///
+/// Owns the database and repositories, exposes the current summary and known
+/// integrations, and persists settings changes. Summary aggregation arrives
+/// with the pricing and sample-data phases; until then it stays at zero.
+@MainActor
+@Observable
+final class AppModel {
+    let settingsStore: SettingsStore
+
+    private let budgetRepository: BudgetRepository
+    private let integrationRepository: IntegrationRepository
+    private let metadataRepository: MetadataRepository
+    private let usageRepository: UsageRepository
+    private let settingsRepository: SettingsRepository
+    private let registry: IntegrationRegistry
+    private let sampleDataSeeder: SampleDataSeeder?
+    private let automaticallyRefreshes: Bool
+    private var scheduler: RefreshScheduler?
+    let credentialStore: any CredentialStore
+
+    private(set) var summary: UsageSummary = .zero
+    private(set) var usageRecords: [UsageRecord] = []
+    private(set) var integrations: [Integration] = []
+    private(set) var budgets: [Budget] = []
+    private(set) var isRefreshing = false
+    private(set) var lastRefreshDate: Date?
+    private(set) var lastError: String?
+    private(set) var hasStarted = false
+
+    var settings: AppSettings {
+        settingsStore.settings
+    }
+
+    var menuBarLabel: String {
+        MenuBarLabelFormatter.label(summary: summary, displayMode: settings.menuBarDisplayMode)
+    }
+
+    init(
+        database: Database,
+        settingsStore: SettingsStore? = nil,
+        registry: IntegrationRegistry = .empty,
+        sampleDataSeeder: SampleDataSeeder? = nil,
+        automaticallyRefreshes: Bool = false,
+        credentialStore: (any CredentialStore)? = InMemoryCredentialStore()
+    ) {
+        self.settingsRepository = SettingsRepository(database: database)
+        self.settingsStore = settingsStore ?? SettingsStore(repository: settingsRepository)
+        self.budgetRepository = BudgetRepository(database: database)
+        self.integrationRepository = IntegrationRepository(database: database)
+        self.metadataRepository = MetadataRepository(database: database)
+        self.usageRepository = UsageRepository(database: database)
+        self.registry = registry
+        self.sampleDataSeeder = sampleDataSeeder
+        self.automaticallyRefreshes = automaticallyRefreshes
+        self.credentialStore = credentialStore ?? InMemoryCredentialStore()
+    }
+
+    /// Builds the live model, falling back to a temporary in-memory database
+    /// only if Application Support is unusable.
+    ///
+    /// Under UI testing the model uses a fresh temporary database and leaves
+    /// automatic scheduling off so timers cannot disturb a test run.
+    static func live(options: LaunchOptions = .parse()) -> AppModel {
+        let registry = MockIntegrationCatalog.defaultRegistry
+        let credentialStore: any CredentialStore = options.isUITesting
+            ? InMemoryCredentialStore()
+            : KeychainCredentialStore()
+        do {
+            let url = try options.temporaryDatabaseURL() ?? DatabaseLocation.defaultURL()
+            let database = try Database(path: url.path)
+            return AppModel(
+                database: database,
+                registry: registry,
+                sampleDataSeeder: options.seedsSampleData
+                    ? SampleDataSeeder(database: database)
+                    : nil,
+                automaticallyRefreshes: options.automaticallyRefreshes,
+                credentialStore: credentialStore
+            )
+        } catch {
+            let fallback = try! Database(path: ":memory:")
+            let model = AppModel(
+                database: fallback,
+                registry: registry,
+                sampleDataSeeder: options.seedsSampleData
+                    ? SampleDataSeeder(database: fallback)
+                    : nil,
+                automaticallyRefreshes: options.automaticallyRefreshes,
+                credentialStore: credentialStore
+            )
+            model.lastError = "Local storage is unavailable; using temporary data. \(error.localizedDescription)"
+            return model
+        }
+    }
+
+    func start() async {
+        guard !hasStarted else { return }
+        hasStarted = true
+
+        do {
+            try await settingsStore.load()
+        } catch {
+            lastError = "Could not load settings: \(error.localizedDescription)"
+            return
+        }
+
+        var sampleDataError: String?
+        if let sampleDataSeeder {
+            do {
+                try await sampleDataSeeder.seedIfNeeded()
+            } catch {
+                sampleDataError = "Could not load sample data: \(error.localizedDescription)"
+            }
+        }
+
+        await refresh()
+
+        if let sampleDataError {
+            lastError = sampleDataError
+        }
+
+        if automaticallyRefreshes, scheduler == nil {
+            scheduler = RefreshScheduler { [weak self] in
+                await self?.refresh()
+            }
+        }
+        scheduler?.update(policy: RefreshPolicy(settings: settings))
+    }
+
+    func refresh() async {
+        isRefreshing = true
+        defer { isRefreshing = false }
+
+        do {
+            let report = await DiscoveryCoordinator(registry: registry, credentialStore: credentialStore).discoverAll()
+            for integration in report.integrations {
+                try await integrationRepository.save(integration)
+            }
+            integrations = try await integrationRepository.integrations()
+            budgets = try await budgetRepository.budgets()
+            try await reloadUsage()
+            lastRefreshDate = Date()
+            lastError = nil
+        } catch {
+            lastError = "Could not load integrations: \(error.localizedDescription)"
+        }
+    }
+
+    func updateSettings(_ settings: AppSettings) async {
+        do {
+            try await settingsStore.save(settings)
+            scheduler?.update(policy: RefreshPolicy(settings: settings))
+            lastError = nil
+        } catch {
+            lastError = "Could not save settings: \(error.localizedDescription)"
+        }
+    }
+
+    // MARK: - Budgets
+
+    func saveBudget(_ budget: Budget) async {
+        do {
+            try await budgetRepository.save(budget)
+            budgets = try await budgetRepository.budgets()
+            lastError = nil
+        } catch {
+            lastError = "Could not save budget: \(error.localizedDescription)"
+        }
+    }
+
+    func deleteBudget(id: UUID) async {
+        do {
+            try await budgetRepository.delete(id: id)
+            budgets = try await budgetRepository.budgets()
+            lastError = nil
+        } catch {
+            lastError = "Could not delete budget: \(error.localizedDescription)"
+        }
+    }
+
+    // MARK: - Credentials
+
+    func saveCredential(_ value: String, for integrationID: String, kind: String = "apiKey") async {
+        do {
+            try await credentialStore.storeCredential(value, integrationID: integrationID, kind: kind)
+            await refresh()
+            lastError = nil
+        } catch {
+            lastError = "Could not save credential: \(error.localizedDescription)"
+        }
+    }
+
+    func deleteCredential(for integrationID: String, kind: String = "apiKey") async {
+        do {
+            try await credentialStore.deleteCredential(integrationID: integrationID, kind: kind)
+            await refresh()
+            lastError = nil
+        } catch {
+            lastError = "Could not delete credential: \(error.localizedDescription)"
+        }
+    }
+
+    // MARK: - Data management
+
+    /// Removes sample usage and clears the version marker so the next launch
+    /// seeds a fresh set. User-created budgets are left untouched.
+    func deleteSampleData() async {
+        do {
+            try await usageRepository.deleteSamples()
+            try await metadataRepository.removeValue(forKey: SampleDataSeeder.versionKey)
+            try await reloadUsage()
+            lastError = nil
+        } catch {
+            lastError = "Could not delete sample data: \(error.localizedDescription)"
+        }
+    }
+
+    /// Deletes current sample usage and immediately reseeds it.
+    func resetSampleData() async {
+        do {
+            try await usageRepository.deleteSamples()
+            try await metadataRepository.removeValue(forKey: SampleDataSeeder.versionKey)
+            if let sampleDataSeeder {
+                try await sampleDataSeeder.seedIfNeeded()
+            }
+            try await reloadUsage()
+            lastError = nil
+        } catch {
+            lastError = "Could not reset sample data: \(error.localizedDescription)"
+        }
+    }
+
+    /// Deletes every usage row but keeps the sample marker, so relaunching does
+    /// not resurrect data the user explicitly removed.
+    func deleteAllUsage() async {
+        do {
+            try await usageRepository.deleteAll()
+            try await reloadUsage()
+            lastError = nil
+        } catch {
+            lastError = "Could not delete usage data: \(error.localizedDescription)"
+        }
+    }
+
+    private func reloadUsage() async throws {
+        let records = try await usageRepository.allRecords()
+        usageRecords = records
+        summary = try UsageAggregationService().summarize(records)
+    }
+}
