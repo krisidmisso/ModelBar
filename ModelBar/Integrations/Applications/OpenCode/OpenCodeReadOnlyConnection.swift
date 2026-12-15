@@ -24,12 +24,14 @@ nonisolated final class OpenCodeReadOnlyConnection {
     init(path: String) throws {
         let target = Self.uri(for: path)
         let flags = SQLITE_OPEN_READONLY | SQLITE_OPEN_URI | SQLITE_OPEN_FULLMUTEX
-        let result = target.withCString { sqlite3_open_v2($0, &handle, Int32(flags), nil) }
-        guard result == SQLITE_OK, let handle else {
-            let message = handle.map { String(cString: sqlite3_errmsg($0)) } ?? "unknown error"
-            if let handle { sqlite3_close(handle) }
+        var opened: OpaquePointer?
+        let result = target.withCString { sqlite3_open_v2($0, &opened, Int32(flags), nil) }
+        guard result == SQLITE_OK, let opened else {
+            let message = opened.map { String(cString: sqlite3_errmsg($0)) } ?? "unknown error"
+            if let opened { sqlite3_close(opened) }
             throw OpenCodeSQLiteError.openFailed(message)
         }
+        handle = opened
     }
 
     deinit {
