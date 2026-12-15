@@ -12,7 +12,7 @@
 
 ## Global Constraints
 
-- Never write to OpenCode's database, config, WAL, or SHM.
+- Never write to OpenCode's database, config, or WAL; never create, truncate, or delete the SHM sidecar. (SQLite updates volatile wal-index reader-lock bytes inside an existing `-shm` on any WAL read; see design amendment.)
 - Never read prompts, conversations, generated responses, tool output, credentials, titles, paths, project names, opaque `metadata`, `session_message.data`, or `session_part.data`.
 - Supported schema: `schema_version = 64`; required tables `session_v2`, `session_message`, `project`, `project_directory`.
 - Unsupported schema must throw an explicit diagnostic, never return zero usage.
@@ -25,7 +25,7 @@
 
 ## Review Focus
 
-- A live WAL-mode DB with uncheckpointed sessions: extraction must include those rows while leaving source DB/WAL/SHM bytes and mtimes unchanged — pinned by `OpenCodeSnapshotTests/snapshotIncludesUncheckpointedWALRows()` (Task 2) and `OpenCodeUsageExtractorTests/extractsWALSessionWithoutTouchingSource()` (Task 4).
+- A live WAL-mode DB with uncheckpointed sessions: extraction must include those rows while leaving source DB/WAL bytes and all mtimes unchanged and the `-shm` sidecar's existence/size/mtime unchanged (its volatile wal-index reader-lock bytes may change on any WAL read) — pinned by `OpenCodeSnapshotTests/snapshotIncludesUncheckpointedWALRows()` (Task 2) and `OpenCodeUsageExtractorTests/extractsWALSessionWithoutTouchingSource()` (Task 4).
 - Missing source database or WAL sidecar: snapshot must throw `snapshotFailed`; no silent fallback to a stale immutable read — pinned by `OpenCodeSnapshotTests/missingSourceThrowsExplicitError()` and `OpenCodeSnapshotTests/missingSidecarThrowsExplicitError()` (Task 2).
 - Structured `model` JSON containing extra private keys: parser keeps only `id`, `providerID`, `variant` and never exposes other values — pinned by `OpenCodeModelIdentityTests/ignoresUnknownJSONKeys()` (Task 1).
 - Unsupported schema version: extractor throws `unsupportedSchema` with the version in the message and produces no records — pinned by `OpenCodeUsageExtractorTests/unsupportedSchemaThrowsWithDiagnostic()` (Task 4).

@@ -34,10 +34,33 @@ struct OpenCodeUsageExtractorTests {
         #expect(extracted.issues.isEmpty)
         let record = try #require(extracted.records.first)
         #expect(record.sourceRecordID == "wal-session")
+        #expect(record.sessionID == "wal-session")
         #expect(record.integrationID == "opencode")
         #expect(record.costType == .providerReported)
+        #expect(record.project == "project-1")
+        #expect(record.model == "big-pickle")
+        #expect(record.provider == "opencode")
+
+        // Private fixture sentinels must never surface in mapped output.
+        let rendered = String(describing: extracted.records) + String(describing: extracted.issues)
+        for sentinel in ["SECRET_PROJECT_NAME", "SECRET_SLUG", "SECRET_TITLE", "SECRET_METADATA", "SECRET_CONVERSATION"] {
+            #expect(!rendered.contains(sentinel))
+        }
+
         #expect(try fixture.fileState() == before)
         #expect(try fixture.shmMetadata() == shmBefore)
+    }
+
+    @Test("Repeated extraction yields the same source record IDs")
+    func repeatedExtractionIsStable() async throws {
+        let fixture = try OpenCodeWALFixture()
+        let extractor = extractor(databasePath: fixture.databasePath)
+
+        let first = try await extractor.extract()
+        let second = try await extractor.extract()
+
+        #expect(first.records.map(\.sourceRecordID) == second.records.map(\.sourceRecordID))
+        #expect(!first.records.isEmpty)
     }
 
     @Test("Unsupported schema throws a diagnostic and returns no records")
@@ -49,6 +72,19 @@ struct OpenCodeUsageExtractorTests {
             Issue.record("expected unsupported schema error")
         } catch OpenCodeExtractionError.unsupportedSchema(let reason) {
             #expect(reason.contains("schemaVersion=63"))
+        }
+    }
+
+    @Test("WAL-only schema change throws unsupportedSchema instead of reading under the stale gate")
+    func walOnlySchemaChangeThrows() async throws {
+        let fixture = try OpenCodeWALFixture()
+        try fixture.alterSessionSchemaInWAL()
+
+        do {
+            _ = try await extractor(databasePath: fixture.databasePath).extract()
+            Issue.record("expected unsupported schema error for WAL-only schema change")
+        } catch OpenCodeExtractionError.unsupportedSchema(let reason) {
+            #expect(reason.contains("schemaVersion="))
         }
     }
 

@@ -17,6 +17,11 @@ struct OpenCodeSnapshotTests {
         let rows = try OpenCodeReadOnlyConnection(path: snapshot.databasePath)
             .rows("SELECT id FROM session_v2;")
         #expect(rows.contains { $0["id"] == "wal-session" })
+
+        // The backup API writes schema cookie 1 into a fresh destination
+        // regardless of the source, so the provider reports the source
+        // cookie read through its WAL-aware connection instead.
+        #expect(snapshot.sourceSchemaVersion == 64)
         #expect(try fixture.fileState() == before)
         #expect(try fixture.shmMetadata() == shmBefore)
     }

@@ -69,6 +69,16 @@ nonisolated final class OpenCodeWALFixture: @unchecked Sendable {
         if let handle { sqlite3_close(handle) }
     }
 
+    /// Applies a schema change (new column, which also bumps SQLite's
+    /// `schema_version` cookie) that lives only in the uncheckpointed WAL.
+    /// An immutable read of the main database cannot see it; a snapshot can.
+    func alterSessionSchemaInWAL() throws {
+        guard let handle else {
+            throw OpenCodeFixtureError.message("WAL fixture connection is closed")
+        }
+        try Self.exec("ALTER TABLE session_v2 ADD COLUMN future_col TEXT;", handle: handle)
+    }
+
     /// Exact bytes and modification dates of the persisted database and WAL
     /// files. The `-shm` wal-index is deliberately excluded: it is volatile
     /// shared memory that SQLite updates with reader-lock registrations for
