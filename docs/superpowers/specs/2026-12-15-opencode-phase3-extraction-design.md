@@ -16,7 +16,7 @@ Phase 2 delivered discovery, schema gating, and a safe read-only session reader,
 - Report OpenCode-recorded cost as source-reported; leave missing cost unknown.
 - Mark extracted records as session-level usage; never fabricate request-level records.
 - Fail with an explicit diagnostic when discovery, schema, snapshot, or reading fails — never return an empty result that looks like zero usage.
-- Leave OpenCode's database, WAL, and SHM unchanged.
+- Leave OpenCode's persisted database and WAL files unchanged, and never create, truncate, or delete the SHM sidecar. (SQLite updates volatile wal-index reader-lock bytes inside an existing `-shm` for every WAL read transaction; that shared memory is rebuilt/discarded and is not persisted database state.)
 
 ## Non-goals
 
@@ -99,7 +99,7 @@ Cost labeled `providerReported` means "reported by OpenCode", not a verified pro
 - Model JSON without `providerID` → provider `nil`, model preserved; malformed JSON → raw model preserved plus an issue.
 - Missing timestamp, empty session ID, and negative tokens each produce an issue and no record.
 - Missing model produces a record with `nil` model/provider; negative cost produces a record with unknown cost plus an issue.
-- WAL-mode fixture with an uncheckpointed row: extraction sees it, while the original DB/WAL/SHM bytes and modification times stay unchanged.
+- WAL-mode fixture with an uncheckpointed row: extraction sees it, while the original DB/WAL bytes and modification times stay unchanged and the `-shm` sidecar keeps its existence, size, and modification time. `-shm` byte equality is not asserted: SQLite registers reader locks in the volatile wal-index as part of any WAL read. Verified empirically during implementation (1 byte of the reader-lock area changes; DB/WAL bytes and all mtimes identical).
 - Unsupported schema throws and returns no records.
 - Repeated extraction from the same fixture yields the same `sourceRecordID` and `.session` granularity.
 - Sentinels in private fields (title/path) never appear in records or issue diagnostics.
