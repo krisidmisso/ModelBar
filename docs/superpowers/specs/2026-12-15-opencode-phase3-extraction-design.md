@@ -62,7 +62,7 @@ Phase 2 delivered discovery, schema gating, and a safe read-only session reader,
 |---|---|---|
 | `sessionID` | `sessionID`, `sourceRecordID` | Verbatim; empty ID is an issue and the session is skipped |
 | `time_created`, else `time_updated` | `timestamp` | Milliseconds converted by existing `DateMilliseconds`; neither present is an issue and the session is skipped |
-| parsed `model.id` | `model` | Verbatim, including `/` and `:`; malformed JSON keeps the raw string and emits an issue |
+| parsed `model.id` | `model` | Verbatim, including `/` and `:`; a plain non-JSON value that fails to parse keeps the raw string and emits an issue, but a JSON-shaped value that fails to parse (missing/non-string/empty `id`) yields `nil` model plus an issue — raw JSON is never stored, since unknown keys must not leak into records (review fix I1) |
 | parsed `model.providerID` | `provider` | Verbatim; `nil` when absent. No hardcoded provider mapping |
 | parsed `model.variant` | — | Not stored in `UsageRecord`; noted as a limitation |
 | `agent` | `agent` | Verbatim when present |

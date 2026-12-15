@@ -80,23 +80,47 @@ nonisolated struct OpenCodeMapper: Sendable {
             case .unknown:
                 costUSD = nil
                 costType = .unknown
+                if session.cost != nil {
+                    // Reader guarantees unknown implies no amount; flag the
+                    // inconsistent defensive case instead of dropping silently.
+                    issueReason = .invalidCost
+                }
             }
         }
 
         // Model identity: structured JSON yields id/providerID verbatim;
-        // missing model stays nil without an issue; non-empty unparseable
-        // values keep the raw string and emit an issue.
+        // missing model stays nil without an issue. A plain non-JSON value
+        // that fails to parse keeps the raw string (legacy identifier), but a
+        // JSON-shaped value that fails to parse must never be stored raw: it
+        // could carry unknown keys that the parser deliberately ignores.
+        // Single-issue outcome: .invalidCost takes precedence over
+        // .unparseableModelMetadata when both apply.
         var model: String?
         var provider: String?
-        if let rawModel = session.model,
-           !rawModel.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            if let identity = OpenCodeModelIdentity.parse(rawModel), !identity.id.isEmpty {
-                model = identity.id
-                provider = identity.providerID
-            } else {
-                model = rawModel
-                if issueReason == nil {
-                    issueReason = .unparseableModelMetadata
+        if let rawModel = session.model {
+            let trimmedModel = rawModel.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !trimmedModel.isEmpty {
+                let identity = OpenCodeModelIdentity.parse(rawModel)
+                let usableID = identity?.id.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false
+                    ? identity?.id
+                    : nil
+                if let identity, let usableID {
+                    model = usableID
+                    if let providerID = identity.providerID,
+                       !providerID.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                        provider = providerID
+                    }
+                } else if trimmedModel.hasPrefix("{") {
+                    model = nil
+                    provider = nil
+                    if issueReason == nil {
+                        issueReason = .unparseableModelMetadata
+                    }
+                } else {
+                    model = rawModel
+                    if issueReason == nil {
+                        issueReason = .unparseableModelMetadata
+                    }
                 }
             }
         }

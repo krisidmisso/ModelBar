@@ -96,6 +96,39 @@ struct OpenCodeMapperTests {
         #expect(outcome.issue?.reason == .unparseableModelMetadata)
     }
 
+    @Test("JSON-shaped model without a usable id never leaks extra keys into the record")
+    func jsonModelWithoutIDDoesNotLeak() throws {
+        for model in [
+            #"{"providerID":"openrouter","secretPrompt":"SECRET_PROMPT"}"#,
+            #"{"id":123,"providerID":"openrouter","secretPrompt":"SECRET_PROMPT"}"#,
+            #"{"id":"","providerID":"openrouter","secretPrompt":"SECRET_PROMPT"}"#,
+            #"{"id":"big-pickle","providerID":123,"secretPrompt":"SECRET_PROMPT"}"#,
+        ] {
+            let outcome = OpenCodeMapper().map(makeSession(model: model))
+            let record = try #require(outcome.record)
+            #expect(record.model == nil)
+            #expect(record.provider == nil)
+            #expect(outcome.issue?.reason == .unparseableModelMetadata)
+            #expect(!String(describing: record).contains("SECRET_PROMPT"))
+        }
+    }
+
+    @Test("Whitespace-only providerID and unknown cost with an amount are normalized with issues")
+    func whitespaceProviderAndUnknownCostWithAmount() throws {
+        let whitespaceProvider = OpenCodeMapper().map(
+            makeSession(model: #"{"id":"big-pickle","providerID":"  "}"#)
+        )
+        let record = try #require(whitespaceProvider.record)
+        #expect(record.model == "big-pickle")
+        #expect(record.provider == nil)
+
+        let unknownWithAmount = OpenCodeMapper().map(makeSession(cost: 5, costAvailability: .unknown))
+        let unknownRecord = try #require(unknownWithAmount.record)
+        #expect(unknownRecord.costUSD == nil)
+        #expect(unknownRecord.costType == .unknown)
+        #expect(unknownWithAmount.issue?.reason == .invalidCost)
+    }
+
     @Test("Invalid sessions produce issues")
     func invalidSessionsProduceIssues() {
         let noTime = OpenCodeMapper().map(makeSession(createdAt: nil, updatedAt: nil))
