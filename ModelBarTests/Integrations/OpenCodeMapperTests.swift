@@ -9,7 +9,9 @@ struct OpenCodeMapperTests {
         model: String? = #"{"id":"meta/muse-ember-1.1:free","providerID":"openrouter","variant":"default"}"#,
         cost: Decimal? = Decimal(string: "0.0123", locale: Locale(identifier: "en_US_POSIX")),
         costAvailability: OpenCodeCostAvailability = .reported,
+        hasUnparseableCost: Bool = false,
         inputTokens: Int64 = 101,
+        missingTokenFields: Set<String> = [],
         createdAt: Date? = DateMilliseconds.date(1_700_000_000_000),
         updatedAt: Date? = DateMilliseconds.date(1_700_000_001_000)
     ) -> OpenCodeSessionMetadata {
@@ -22,11 +24,13 @@ struct OpenCodeMapperTests {
             model: model,
             cost: cost,
             costAvailability: costAvailability,
+            hasUnparseableCost: hasUnparseableCost,
             inputTokens: inputTokens,
             outputTokens: 202,
             reasoningTokens: 3,
             cacheReadTokens: 44,
             cacheWriteTokens: 55,
+            missingTokenFields: missingTokenFields,
             createdAt: createdAt,
             updatedAt: updatedAt
         )
@@ -150,5 +154,33 @@ struct OpenCodeMapperTests {
         #expect(record.costUSD == nil)
         #expect(record.costType == .unknown)
         #expect(outcome.issue?.reason == .invalidCost)
+    }
+
+    @Test("Missing token data keeps the record and flags an issue")
+    func missingTokenDataProducesFlaggedRecord() throws {
+        let outcome = OpenCodeMapper().map(makeSession(inputTokens: 0, missingTokenFields: ["inputTokens"]))
+        let record = try #require(outcome.record)
+        #expect(record.inputTokens == 0)
+        #expect(outcome.issue?.reason == .missingTokenData)
+    }
+
+    @Test("Unparseable cost text is unknown cost plus an invalid-cost issue")
+    func unparseableCostProducesFlaggedRecord() throws {
+        let outcome = OpenCodeMapper().map(
+            makeSession(cost: nil, costAvailability: .unknown, hasUnparseableCost: true)
+        )
+        let record = try #require(outcome.record)
+        #expect(record.costUSD == nil)
+        #expect(record.costType == .unknown)
+        #expect(outcome.issue?.reason == .invalidCost)
+    }
+
+    @Test("Missing token data takes precedence over unparseable model metadata")
+    func missingTokenDataOutranksModelIssue() throws {
+        let outcome = OpenCodeMapper().map(
+            makeSession(model: "not json", inputTokens: 0, missingTokenFields: ["inputTokens"])
+        )
+        #expect(outcome.record != nil)
+        #expect(outcome.issue?.reason == .missingTokenData)
     }
 }

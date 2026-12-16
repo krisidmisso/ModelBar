@@ -14,11 +14,13 @@ nonisolated struct OpenCodeSessionMetadata: Sendable, Equatable {
     let model: String?
     let cost: Decimal?
     let costAvailability: OpenCodeCostAvailability
+    let hasUnparseableCost: Bool
     let inputTokens: Int64
     let outputTokens: Int64
     let reasoningTokens: Int64
     let cacheReadTokens: Int64
     let cacheWriteTokens: Int64
+    let missingTokenFields: Set<String>
     let createdAt: Date?
     let updatedAt: Date?
 }
@@ -106,6 +108,20 @@ nonisolated struct OpenCodeSessionReader: Sendable {
     private static func metadata(from row: [String: String]) -> OpenCodeSessionMetadata {
         let costText = optionalText(row, "cost")
         let cost = costText.flatMap { Decimal(string: $0, locale: decimalLocale) }
+
+        let inputTokens = tokenCount(row, "tokens_input")
+        let outputTokens = tokenCount(row, "tokens_output")
+        let reasoningTokens = tokenCount(row, "tokens_reasoning")
+        let cacheReadTokens = tokenCount(row, "tokens_cache_read")
+        let cacheWriteTokens = tokenCount(row, "tokens_cache_write")
+
+        var missingTokenFields: Set<String> = []
+        if inputTokens.missing { missingTokenFields.insert("inputTokens") }
+        if outputTokens.missing { missingTokenFields.insert("outputTokens") }
+        if reasoningTokens.missing { missingTokenFields.insert("reasoningTokens") }
+        if cacheReadTokens.missing { missingTokenFields.insert("cacheReadTokens") }
+        if cacheWriteTokens.missing { missingTokenFields.insert("cacheWriteTokens") }
+
         return OpenCodeSessionMetadata(
             sessionID: optionalText(row, "session_id") ?? "",
             projectID: optionalText(row, "project_id"),
@@ -115,11 +131,13 @@ nonisolated struct OpenCodeSessionReader: Sendable {
             model: optionalText(row, "model"),
             cost: cost,
             costAvailability: cost == nil ? .unknown : .reported,
-            inputTokens: int64(row, "tokens_input"),
-            outputTokens: int64(row, "tokens_output"),
-            reasoningTokens: int64(row, "tokens_reasoning"),
-            cacheReadTokens: int64(row, "tokens_cache_read"),
-            cacheWriteTokens: int64(row, "tokens_cache_write"),
+            hasUnparseableCost: costText != nil && cost == nil,
+            inputTokens: inputTokens.value,
+            outputTokens: outputTokens.value,
+            reasoningTokens: reasoningTokens.value,
+            cacheReadTokens: cacheReadTokens.value,
+            cacheWriteTokens: cacheWriteTokens.value,
+            missingTokenFields: missingTokenFields,
             createdAt: optionalInt64(row, "time_created").map(DateMilliseconds.date(_:)),
             updatedAt: optionalInt64(row, "time_updated").map(DateMilliseconds.date(_:))
         )
@@ -130,8 +148,12 @@ nonisolated struct OpenCodeSessionReader: Sendable {
         return value
     }
 
-    private static func int64(_ row: [String: String], _ key: String) -> Int64 {
-        optionalInt64(row, key) ?? 0
+    /// Token count with its missing flag: a NULL or unparseable value parses
+    /// to `nil`, keeps the `0` placeholder, and reports `missing` so callers
+    /// never mistake an invented zero for a reported one.
+    private static func tokenCount(_ row: [String: String], _ key: String) -> (value: Int64, missing: Bool) {
+        let parsed = optionalInt64(row, key)
+        return (parsed ?? 0, parsed == nil)
     }
 
     private static func optionalInt64(_ row: [String: String], _ key: String) -> Int64? {

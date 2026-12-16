@@ -5,6 +5,7 @@ nonisolated enum OpenCodeExtractionIssueReason: String, Sendable, Equatable {
     case missingTimestamp
     case invalidTokenCount
     case invalidCost
+    case missingTokenData
     case unparseableModelMetadata
 }
 
@@ -17,7 +18,8 @@ nonisolated struct OpenCodeExtractionIssue: Sendable, Equatable {
 
 /// Result of mapping one session. Issues that invalidate the session
 /// (missing ID/timestamp, negative tokens) return `record == nil`; issues
-/// that keep otherwise-valid usage (bad cost, unparseable model) return both.
+/// that keep otherwise-valid usage (bad cost, missing token data,
+/// unparseable model) return both.
 nonisolated struct OpenCodeMappingOutcome: Sendable, Equatable {
     let record: UsageRecord?
     let issue: OpenCodeExtractionIssue?
@@ -80,12 +82,19 @@ nonisolated struct OpenCodeMapper: Sendable {
             case .unknown:
                 costUSD = nil
                 costType = .unknown
-                if session.cost != nil {
+                if session.cost != nil || session.hasUnparseableCost {
                     // Reader guarantees unknown implies no amount; flag the
-                    // inconsistent defensive case instead of dropping silently.
+                    // inconsistent defensive case, and unparseable cost text,
+                    // instead of dropping either silently.
                     issueReason = .invalidCost
                 }
             }
+        }
+
+        // Missing token data keeps the record with 0 placeholders, but flags
+        // the issue so an invented zero is never persisted silently.
+        if issueReason == nil && !session.missingTokenFields.isEmpty {
+            issueReason = .missingTokenData
         }
 
         // Model identity: structured JSON yields id/providerID verbatim;
@@ -93,8 +102,8 @@ nonisolated struct OpenCodeMapper: Sendable {
         // that fails to parse keeps the raw string (legacy identifier), but a
         // JSON-shaped value that fails to parse must never be stored raw: it
         // could carry unknown keys that the parser deliberately ignores.
-        // Single-issue outcome: .invalidCost takes precedence over
-        // .unparseableModelMetadata when both apply.
+        // Single-issue outcome precedence:
+        // .invalidCost > .missingTokenData > .unparseableModelMetadata.
         var model: String?
         var provider: String?
         if let rawModel = session.model {
