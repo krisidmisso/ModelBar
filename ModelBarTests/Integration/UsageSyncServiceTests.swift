@@ -239,7 +239,7 @@ struct UsageSyncServiceTests {
             let result = await service.sync()
 
             #expect(result.failures == [
-                UsageSyncFailure(integrationID: "stub-throwing", message: "boom"),
+                UsageSyncFailure(integrationID: "stub-throwing", message: "boom", connectionState: .error),
             ])
             #expect(result.outcomes.map(\.integrationID) == ["stub-real"])
             #expect(result.outcomes.first?.inserted == 1)

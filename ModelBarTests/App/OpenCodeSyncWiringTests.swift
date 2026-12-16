@@ -106,6 +106,84 @@ struct OpenCodeSyncWiringTests {
         #expect(model.lastError?.contains("schemaVersion=63") == true)
         #expect(model.usageRecords.contains { $0.sourceRecordID == "prior-session" })
         #expect(model.usageRecords.count == 1)
+
+        let persisted = try await IntegrationRepository(database: database).integrations()
+        let persistedOpenCode = persisted.first { $0.id == "opencode" }
+        #expect(persistedOpenCode?.connectionState == .error)
+        #expect(persistedOpenCode?.lastErrorMessage?.contains("schemaVersion=63") == true)
+    }
+
+    @Test("Absent OpenCode is persisted as not detected without a sync error")
+    func absentOpenCodeHasNoSyncError() async throws {
+        let discovery = OpenCodeDiscoveryService(
+            runner: OpenCodeProcessStub(failAll: true),
+            files: OpenCodeFileStub(existing: []),
+            environment: [:]
+        )
+        let adapter = OpenCodeAdapter(
+            discovery: discovery,
+            extractor: OpenCodeUsageExtractor(discovery: discovery)
+        )
+        let testDatabase = try TestDatabase()
+        defer { testDatabase.destroy() }
+        let database = try await testDatabase.open()
+        let model = AppModel(
+            database: database,
+            registry: try IntegrationRegistry(adapters: [adapter])
+        )
+
+        await model.refresh()
+
+        #expect(model.lastError == nil)
+        #expect(model.integrations.first { $0.id == "opencode" }?.status == .notDetected)
+        #expect(model.integrations.first { $0.id == "opencode" }?.connectionState == .notConnected)
+        #expect(model.usageRecords.isEmpty)
+        #expect(try await UsageRepository(database: database).recordCount() == 0)
+    }
+
+    @Test("Unsupported OpenCode version is persisted without a sync error")
+    func unsupportedOpenCodeHasNoSyncError() async throws {
+        let discovery = discoveryService(databasePath: "/tmp/opencode.db", version: "1.0.0")
+        let adapter = OpenCodeAdapter(
+            discovery: discovery,
+            extractor: OpenCodeUsageExtractor(discovery: discovery)
+        )
+        let testDatabase = try TestDatabase()
+        defer { testDatabase.destroy() }
+        let database = try await testDatabase.open()
+        let model = AppModel(
+            database: database,
+            registry: try IntegrationRegistry(adapters: [adapter])
+        )
+
+        await model.refresh()
+
+        #expect(model.lastError == nil)
+        #expect(model.integrations.first { $0.id == "opencode" }?.status == .unsupported)
+        #expect(model.integrations.first { $0.id == "opencode" }?.connectionState == .notConnected)
+        #expect(model.usageRecords.isEmpty)
+    }
+
+    @Test("Credential operations preserve refresh errors but surface credential failures")
+    func credentialOperationsPreserveRefreshError() async throws {
+        let schemaFixture = try OpenCodeSchemaFixture()
+        let path = try schemaFixture.makeDatabase(schemaVersion: 63)
+        let testDatabase = try TestDatabase()
+        defer { testDatabase.destroy() }
+        let database = try await testDatabase.open()
+        let model = AppModel(
+            database: database,
+            registry: try IntegrationRegistry(adapters: [adapter(databasePath: path)])
+        )
+
+        await model.saveCredential("secret", for: "opencode")
+        #expect(model.lastError?.contains("schemaVersion=63") == true)
+
+        await model.deleteCredential(for: "opencode")
+        #expect(model.lastError?.contains("schemaVersion=63") == true)
+
+        await model.saveCredential("   ", for: "opencode")
+        #expect(model.lastError?.hasPrefix("Could not save credential:") == true)
     }
 
     @Test("Sync issue summaries are appended to persisted limitations without duplication")

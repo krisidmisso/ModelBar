@@ -11,6 +11,7 @@ nonisolated struct UsageSyncOutcome: Equatable, Sendable {
 nonisolated struct UsageSyncFailure: Equatable, Sendable {
     let integrationID: String
     let message: String
+    let connectionState: IntegrationConnectionState
 }
 
 nonisolated struct UsageSyncResult: Equatable, Sendable {
@@ -51,7 +52,8 @@ nonisolated struct UsageSyncService: Sendable {
                 failures.append(
                     UsageSyncFailure(
                         integrationID: adapter.id,
-                        message: error.localizedDescription
+                        message: error.localizedDescription,
+                        connectionState: adapter.defaultConnectionState
                     )
                 )
             }

@@ -143,26 +143,37 @@ final class AppModel {
             integrations = try await integrationRepository.integrations()
             budgets = try await budgetRepository.budgets()
 
-            let syncResult = await UsageSyncService(registry: registry, repository: usageRepository)
+            // Absent or unsupported integrations already surface their
+            // persisted status/limitation; syncing them would manufacture a
+            // perpetual error banner for a tool the user doesn't use.
+            let unsyncableIDs = Set(
+                integrations
+                    .filter { $0.status == .notDetected || $0.status == .unsupported }
+                    .map(\.id)
+            )
+            let syncRegistry = (try? IntegrationRegistry(
+                adapters: registry.adapters.filter { !unsyncableIDs.contains($0.id) }
+            )) ?? registry
+            let syncResult = await UsageSyncService(registry: syncRegistry, repository: usageRepository)
                 .sync(from: .distantPast, to: .distantFuture)
 
             var resaveError: String?
-            do {
-                for outcome in syncResult.outcomes {
-                    guard let saved = integrations.first(where: { $0.id == outcome.integrationID }) else { continue }
-                    let newLimitations = saved.metadata.limitations + outcome.issueSummaries.filter {
-                        !saved.metadata.limitations.contains($0)
-                    }
-                    guard outcome.connectionState != saved.connectionState
-                        || newLimitations != saved.metadata.limitations else { continue }
-                    let metadata = IntegrationMetadata(
-                        vendor: saved.metadata.vendor,
-                        summary: saved.metadata.summary,
-                        dataSources: saved.metadata.dataSources,
-                        limitations: newLimitations,
-                        requiredPermissions: saved.metadata.requiredPermissions,
-                        documentationURL: saved.metadata.documentationURL
-                    )
+            for outcome in syncResult.outcomes {
+                guard let saved = integrations.first(where: { $0.id == outcome.integrationID }) else { continue }
+                let newLimitations = saved.metadata.limitations + outcome.issueSummaries.filter {
+                    !saved.metadata.limitations.contains($0)
+                }
+                guard outcome.connectionState != saved.connectionState
+                    || newLimitations != saved.metadata.limitations else { continue }
+                let metadata = IntegrationMetadata(
+                    vendor: saved.metadata.vendor,
+                    summary: saved.metadata.summary,
+                    dataSources: saved.metadata.dataSources,
+                    limitations: newLimitations,
+                    requiredPermissions: saved.metadata.requiredPermissions,
+                    documentationURL: saved.metadata.documentationURL
+                )
+                do {
                     try await integrationRepository.save(
                         Integration(
                             id: saved.id,
@@ -177,10 +188,37 @@ final class AppModel {
                             lastErrorMessage: saved.lastErrorMessage
                         )
                     )
+                } catch {
+                    resaveError = resaveError ?? "Could not save integration updates: \(error.localizedDescription)"
                 }
+            }
+            for failure in syncResult.failures {
+                guard let saved = integrations.first(where: { $0.id == failure.integrationID }) else { continue }
+                guard failure.connectionState != saved.connectionState
+                    || failure.message != saved.lastErrorMessage else { continue }
+                do {
+                    try await integrationRepository.save(
+                        Integration(
+                            id: saved.id,
+                            displayName: saved.displayName,
+                            category: saved.category,
+                            subcategory: saved.subcategory,
+                            status: saved.status,
+                            connectionState: failure.connectionState,
+                            metadata: saved.metadata,
+                            capabilities: saved.capabilities,
+                            lastDiscoveredAt: saved.lastDiscoveredAt,
+                            lastErrorMessage: failure.message
+                        )
+                    )
+                } catch {
+                    resaveError = resaveError ?? "Could not save integration updates: \(error.localizedDescription)"
+                }
+            }
+            do {
                 integrations = try await integrationRepository.integrations()
             } catch {
-                resaveError = "Could not save integration updates: \(error.localizedDescription)"
+                resaveError = resaveError ?? "Could not save integration updates: \(error.localizedDescription)"
             }
 
             try await reloadUsage()
@@ -228,8 +266,9 @@ final class AppModel {
     func saveCredential(_ value: String, for integrationID: String, kind: String = "apiKey") async {
         do {
             try await credentialStore.storeCredential(value, integrationID: integrationID, kind: kind)
+            // refresh() owns lastError (including errors it just produced);
+            // clearing it here would mask a sync/discovery failure.
             await refresh()
-            lastError = nil
         } catch {
             lastError = "Could not save credential: \(error.localizedDescription)"
         }
@@ -238,8 +277,9 @@ final class AppModel {
     func deleteCredential(for integrationID: String, kind: String = "apiKey") async {
         do {
             try await credentialStore.deleteCredential(integrationID: integrationID, kind: kind)
+            // refresh() owns lastError (including errors it just produced);
+            // clearing it here would mask a sync/discovery failure.
             await refresh()
-            lastError = nil
         } catch {
             lastError = "Could not delete credential: \(error.localizedDescription)"
         }
