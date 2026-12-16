@@ -1,5 +1,10 @@
 import Foundation
 
+nonisolated struct UsageUpsertResult: Equatable, Sendable {
+    let inserted: Int
+    let updated: Int
+}
+
 /// Stores normalized usage records and enforces one row per dedupe key.
 nonisolated struct UsageRepository: Sendable {
     let database: Database
@@ -48,6 +53,35 @@ nonisolated struct UsageRepository: Sendable {
             SQLCommand(Self.insertSQL, Self.parameters(for: record, isSample: isSample))
         }
         try await database.executeBatch(commands)
+    }
+
+    func upsert(_ records: [UsageRecord], isSample: Bool = false) async throws -> UsageUpsertResult {
+        guard !records.isEmpty else {
+            return UsageUpsertResult(inserted: 0, updated: 0)
+        }
+
+        var deduped: [String: UsageRecord] = [:]
+        for record in records {
+            deduped[Self.dedupeKey(for: record)] = record
+        }
+
+        var updated = 0
+        for key in deduped.keys {
+            let existing = try await database.query(
+                "SELECT 1 FROM usage_records WHERE dedupe_key = ? LIMIT 1;",
+                [.text(key)]
+            )
+            if !existing.isEmpty {
+                updated += 1
+            }
+        }
+
+        let commands = deduped.values.map { record in
+            SQLCommand(Self.upsertSQL, Self.parameters(for: record, isSample: isSample))
+        }
+        try await database.executeBatch(commands)
+
+        return UsageUpsertResult(inserted: deduped.count - updated, updated: updated)
     }
 
     /// Builds insert commands so callers can include other writes in the same
@@ -111,6 +145,45 @@ nonisolated struct UsageRepository: Sendable {
         ) VALUES (
             ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
         );
+        """
+
+    private static let upsertSQL = """
+        INSERT INTO usage_records (
+            id, timestamp_ms, provider_id, application_id, agent_id, model, project,
+            session_id, input_tokens, output_tokens, cached_input_tokens,
+            cache_creation_tokens, reasoning_tokens, cost_usd, cost_type, source,
+            external_request_id, integration_id, source_record_id, collected_at_ms,
+            reconciliation_status, reconciled_with_id, currency_code, pricing_rule_id,
+            pricing_effective_date_ms, dedupe_key, is_sample
+        ) VALUES (
+            ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
+        )
+        ON CONFLICT(dedupe_key) DO UPDATE SET
+            timestamp_ms = excluded.timestamp_ms,
+            provider_id = excluded.provider_id,
+            application_id = excluded.application_id,
+            agent_id = excluded.agent_id,
+            model = excluded.model,
+            project = excluded.project,
+            session_id = excluded.session_id,
+            input_tokens = excluded.input_tokens,
+            output_tokens = excluded.output_tokens,
+            cached_input_tokens = excluded.cached_input_tokens,
+            cache_creation_tokens = excluded.cache_creation_tokens,
+            reasoning_tokens = excluded.reasoning_tokens,
+            cost_usd = excluded.cost_usd,
+            cost_type = excluded.cost_type,
+            source = excluded.source,
+            external_request_id = excluded.external_request_id,
+            integration_id = excluded.integration_id,
+            source_record_id = excluded.source_record_id,
+            collected_at_ms = excluded.collected_at_ms,
+            reconciliation_status = excluded.reconciliation_status,
+            reconciled_with_id = excluded.reconciled_with_id,
+            currency_code = excluded.currency_code,
+            pricing_rule_id = excluded.pricing_rule_id,
+            pricing_effective_date_ms = excluded.pricing_effective_date_ms,
+            is_sample = excluded.is_sample;
         """
 
     private static func parameters(for record: UsageRecord, isSample: Bool) -> [SQLValue] {

@@ -114,4 +114,72 @@ struct UsageRepositoryTests {
             #expect(count == 0)
         }
     }
+
+    @Test("Upsert updates an existing row in place and preserves its UUID")
+    func upsertUpdatesExistingRowPreservingID() async throws {
+        try await withRepository { repository, _ in
+            let original = makeRecord(sourceRecordID: "sess-1")
+            try await repository.insert(original)
+
+            let changed = try UsageRecord(
+                id: UUID(), timestamp: original.timestamp, provider: original.provider,
+                application: original.application, agent: original.agent, model: original.model,
+                project: original.project, sessionID: original.sessionID,
+                inputTokens: 999, outputTokens: original.outputTokens,
+                cachedInputTokens: original.cachedInputTokens,
+                cacheCreationTokens: original.cacheCreationTokens,
+                reasoningTokens: original.reasoningTokens,
+                costUSD: original.costUSD, costType: original.costType, source: original.source,
+                externalRequestID: original.externalRequestID, integrationID: original.integrationID,
+                sourceRecordID: "sess-1", collectedAt: original.collectedAt
+            )
+
+            let result = try await repository.upsert([changed])
+            #expect(result.inserted == 0)
+            #expect(result.updated == 1)
+
+            let records = try await repository.allRecords()
+            #expect(records.count == 1)
+            #expect(records.first?.id == original.id)
+            #expect(records.first?.inputTokens == 999)
+        }
+    }
+
+    @Test("Upsert reports mixed insert and update counts")
+    func upsertMixedBatchCounts() async throws {
+        try await withRepository { repository, _ in
+            try await repository.insert(makeRecord(sourceRecordID: "existing"))
+
+            let result = try await repository.upsert([
+                makeRecord(sourceRecordID: "existing"),
+                makeRecord(sourceRecordID: "brand-new"),
+            ])
+
+            #expect(result.inserted == 1)
+            #expect(result.updated == 1)
+            #expect(try await repository.recordCount() == 2)
+        }
+    }
+
+    @Test("Upsert resolves within-batch duplicates last-wins without throwing")
+    func upsertWithinBatchDuplicates() async throws {
+        try await withRepository { repository, _ in
+            let first = try UsageRecord(
+                timestamp: Date(timeIntervalSince1970: 1_700_000_000), sessionID: "s",
+                inputTokens: 1, outputTokens: 0, costUSD: nil, costType: .unknown,
+                source: .localDatabase, integrationID: "opencode", sourceRecordID: "sess-9"
+            )
+            let last = try UsageRecord(
+                timestamp: Date(timeIntervalSince1970: 1_700_000_000), sessionID: "s",
+                inputTokens: 2, outputTokens: 0, costUSD: nil, costType: .unknown,
+                source: .localDatabase, integrationID: "opencode", sourceRecordID: "sess-9"
+            )
+
+            let result = try await repository.upsert([first, last])
+
+            #expect(result.inserted == 1)
+            #expect(result.updated == 0)
+            #expect(try await repository.allRecords().first?.inputTokens == 2)
+        }
+    }
 }
