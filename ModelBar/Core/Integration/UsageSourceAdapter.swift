@@ -29,6 +29,14 @@ nonisolated protocol UsageSourceAdapter: Sendable {
     /// Connection state to report when no credential flow applies.
     var defaultConnectionState: IntegrationConnectionState { get }
 
+    /// Whether this adapter opts into persistence: `UsageSyncService`
+    /// fetches usage only from adapters that participate in sync.
+    var participatesInUsageSync: Bool { get }
+
+    /// Non-sensitive, human-readable summaries of problems from the most
+    /// recent sync, empty when the last sync had no problems.
+    var lastSyncIssueSummaries: [String] { get }
+
     /// Fetches normalized usage records in the given interval.
     func fetchUsage(from: Date, to: Date) async throws -> [UsageRecord]
 }
@@ -36,4 +44,6 @@ nonisolated protocol UsageSourceAdapter: Sendable {
 nonisolated extension UsageSourceAdapter {
     var credentialRequirement: CredentialRequirement? { nil }
     var defaultConnectionState: IntegrationConnectionState { .notConnected }
+    var participatesInUsageSync: Bool { false }
+    var lastSyncIssueSummaries: [String] { [] }
 }

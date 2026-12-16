@@ -231,6 +231,16 @@ struct DiscoveryCoordinatorTests {
         #expect(report.integrations.first?.connectionState == .needsAuthentication)
     }
 
+    @Test("Discovery limitations merge into persisted metadata without duplicates")
+    func limitationsMergeIntoMetadata() async throws {
+        let adapter = StubLimitationsAdapter()
+        let registry = try IntegrationRegistry(adapters: [adapter])
+
+        let report = await DiscoveryCoordinator(registry: registry).discoverAll()
+
+        #expect(report.integrations.first?.metadata.limitations == ["base", "extra"])
+    }
+
     @Test("Stored required credential marks integration as connected")
     func storedCredentialConnects() async throws {
         let adapter = CredentialRequiringAdapter(
@@ -278,5 +288,30 @@ nonisolated struct CredentialRequiringAdapter: UsageSourceAdapter {
 
     func discover() async throws -> DiscoveryResult { result }
     func capabilities() async -> UsageCapabilities { result.capabilities }
+    func fetchUsage(from: Date, to: Date) async throws -> [UsageRecord] { [] }
+}
+
+nonisolated struct StubLimitationsAdapter: UsageSourceAdapter {
+    let id = "stub-limitations"
+    let displayName = "Stub Limitations"
+    let category: IntegrationCategory = .provider
+    let subcategory: IntegrationSubcategory = .provider
+    let metadata = IntegrationMetadata(
+        summary: "Stub limitations fixture",
+        limitations: ["base"]
+    )
+
+    func discover() async throws -> DiscoveryResult {
+        DiscoveryResult(
+            integrationID: id,
+            status: .detected,
+            detectedAt: Date(timeIntervalSince1970: 1_700_000_000),
+            evidence: [],
+            capabilities: UsageCapabilities(),
+            limitations: ["base", "extra"]
+        )
+    }
+
+    func capabilities() async -> UsageCapabilities { UsageCapabilities() }
     func fetchUsage(from: Date, to: Date) async throws -> [UsageRecord] { [] }
 }
