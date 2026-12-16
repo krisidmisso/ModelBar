@@ -11,7 +11,6 @@ nonisolated enum MockApplications {
             claudeDesktop,
             chatGPTDesktop,
             cursor,
-            openCode,
             claudeCode,
             codexCLI,
             perplexity,
@@ -114,52 +113,6 @@ nonisolated enum MockApplications {
                     cost: "0.0018",
                     project: "Docs",
                     session: "sess-cursor-3"
-                ),
-            ]
-        )
-    }
-
-    private static var openCode: MockIntegrationDefinition {
-        MockIntegrationDefinition(
-            id: "opencode",
-            displayName: "OpenCode",
-            category: .application,
-            subcategory: .developerTool,
-            status: .supported,
-            connectionState: .simulated,
-            metadata: IntegrationMetadata(
-                vendor: "OpenCode",
-                summary: "Local coding sessions with token detail and estimated cost.",
-                dataSources: ["local session files"],
-                limitations: ["Cost is estimated from model pricing, not reported."],
-                requiredPermissions: [],
-                documentationURL: URL(string: "https://opencode.ai")
-            ),
-            capabilities: UsageCapabilities(
-                supportsHistoricalUsage: true,
-                supportsTokenBreakdown: true,
-                supportsProjectAttribution: true,
-                supportsSessionAttribution: true
-            ),
-            usageSource: .localFile,
-            samples: [
-                .estimated(
-                    hoursAgo: 6,
-                    model: "claude-sonnet-4.5",
-                    input: 5_000,
-                    output: 1_400,
-                    cost: "0.0340",
-                    project: "ModelBar",
-                    session: "sess-oc-1"
-                ),
-                .estimated(
-                    hoursAgo: 70,
-                    model: "gpt-5-mini",
-                    input: 2_600,
-                    output: 700,
-                    cost: "0.0022",
-                    project: "ModelBar",
-                    session: "sess-oc-2"
                 ),
             ]
         )

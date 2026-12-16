@@ -65,7 +65,7 @@ final class AppModel {
     /// Under UI testing the model uses a fresh temporary database and leaves
     /// automatic scheduling off so timers cannot disturb a test run.
     static func live(options: LaunchOptions = .parse()) -> AppModel {
-        let registry = MockIntegrationCatalog.defaultRegistry
+        let registry = options.isUITesting ? MockIntegrationCatalog.mockRegistry : MockIntegrationCatalog.defaultRegistry
         let credentialStore: any CredentialStore = options.isUITesting
             ? InMemoryCredentialStore()
             : KeychainCredentialStore()
@@ -142,9 +142,50 @@ final class AppModel {
             }
             integrations = try await integrationRepository.integrations()
             budgets = try await budgetRepository.budgets()
+
+            let syncResult = await UsageSyncService(registry: registry, repository: usageRepository)
+                .sync(from: .distantPast, to: .distantFuture)
+
+            var resaveError: String?
+            do {
+                for outcome in syncResult.outcomes {
+                    guard let saved = integrations.first(where: { $0.id == outcome.integrationID }) else { continue }
+                    let newLimitations = saved.metadata.limitations + outcome.issueSummaries.filter {
+                        !saved.metadata.limitations.contains($0)
+                    }
+                    guard outcome.connectionState != saved.connectionState
+                        || newLimitations != saved.metadata.limitations else { continue }
+                    let metadata = IntegrationMetadata(
+                        vendor: saved.metadata.vendor,
+                        summary: saved.metadata.summary,
+                        dataSources: saved.metadata.dataSources,
+                        limitations: newLimitations,
+                        requiredPermissions: saved.metadata.requiredPermissions,
+                        documentationURL: saved.metadata.documentationURL
+                    )
+                    try await integrationRepository.save(
+                        Integration(
+                            id: saved.id,
+                            displayName: saved.displayName,
+                            category: saved.category,
+                            subcategory: saved.subcategory,
+                            status: saved.status,
+                            connectionState: outcome.connectionState,
+                            metadata: metadata,
+                            capabilities: saved.capabilities,
+                            lastDiscoveredAt: saved.lastDiscoveredAt,
+                            lastErrorMessage: saved.lastErrorMessage
+                        )
+                    )
+                }
+                integrations = try await integrationRepository.integrations()
+            } catch {
+                resaveError = "Could not save integration updates: \(error.localizedDescription)"
+            }
+
             try await reloadUsage()
             lastRefreshDate = Date()
-            lastError = nil
+            lastError = syncResult.failures.first.map { "Could not sync usage: \($0.message)" } ?? resaveError
         } catch {
             lastError = "Could not load integrations: \(error.localizedDescription)"
         }

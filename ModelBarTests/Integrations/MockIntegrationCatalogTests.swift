@@ -11,12 +11,12 @@ struct MockIntegrationCatalogTests {
         MockIntegrationCatalog.definitions(now: reference)
     }
 
-    @Test("Provides 4 providers, 7 applications, and 3 agents")
+    @Test("Provides 4 providers, 6 applications, and 3 agents")
     func categoryCounts() {
         #expect(definitions.filter { $0.category == .provider }.count == 4)
-        #expect(definitions.filter { $0.category == .application }.count == 7)
+        #expect(definitions.filter { $0.category == .application }.count == 6)
         #expect(definitions.filter { $0.category == .agent }.count == 3)
-        #expect(definitions.count == 14)
+        #expect(definitions.count == 13)
     }
 
     @Test("Identifier set is unique and stable across categories")
@@ -32,7 +32,6 @@ struct MockIntegrationCatalogTests {
             "claude-desktop",
             "chatgpt-desktop",
             "cursor",
-            "opencode",
             "claude-code",
             "codex-cli",
             "perplexity",
@@ -73,8 +72,7 @@ struct MockIntegrationCatalogTests {
         #expect(capabilities("openai")?.supportsLiveUsage == true)
         #expect(capabilities("google-gemini")?.supportsActualCost == false)
         #expect(capabilities("google-gemini")?.supportsTokenBreakdown == true)
-        #expect(capabilities("opencode")?.supportsActualCost == false)
-        #expect(capabilities("opencode")?.supportsTokenBreakdown == true)
+        #expect(capabilities("opencode") == nil)
         #expect(capabilities("claude-desktop") == UsageCapabilities())
     }
 
@@ -110,7 +108,27 @@ struct MockIntegrationCatalogTests {
     func registry() throws {
         let registry = try MockIntegrationCatalog.registry(now: reference)
 
-        #expect(registry.adapters.count == 14)
+        #expect(registry.adapters.count == 13)
+    }
+
+    @Test("Live registry adds exactly one real OpenCode adapter")
+    func liveRegistryAddsRealOpenCode() throws {
+        let live = try MockIntegrationCatalog.liveRegistry(now: reference)
+        let openCodeAdapters = live.adapters.filter { $0.id == "opencode" }
+
+        #expect(live.adapters.count == 14)
+        #expect(openCodeAdapters.count == 1)
+        #expect(openCodeAdapters.first is OpenCodeAdapter)
+        #expect(MockIntegrationCatalog.defaultRegistry.adapters.count == 14)
+        #expect(MockIntegrationCatalog.defaultRegistry.adapters.filter { $0.id == "opencode" }.count == 1)
+    }
+
+    @Test("Mock registry contains no OpenCode adapter")
+    func mockRegistryHasNoOpenCode() {
+        let mock = MockIntegrationCatalog.mockRegistry
+
+        #expect(mock.adapters.count == 13)
+        #expect(!mock.adapters.contains { $0.id == "opencode" })
     }
 
     @Test("Discovery reports every mock integration without failures")
@@ -119,7 +137,7 @@ struct MockIntegrationCatalogTests {
         let report = await DiscoveryCoordinator(registry: registry).discoverAll(now: reference)
 
         #expect(report.failures.isEmpty)
-        #expect(report.integrations.count == 14)
+        #expect(report.integrations.count == 13)
         #expect(report.integrations.map(\.id) == definitions.map(\.id).sorted())
 
         for integration in report.integrations {
@@ -153,10 +171,10 @@ struct MockIntegrationCatalogTests {
 
         await model.refresh()
 
-        #expect(model.integrations.count == 14)
+        #expect(model.integrations.count == 13)
         #expect(model.lastError == nil)
 
         let persisted = try await IntegrationRepository(database: database).integrations()
-        #expect(persisted.count == 14)
+        #expect(persisted.count == 13)
     }
 }

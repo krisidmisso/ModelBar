@@ -1,9 +1,10 @@
 import Foundation
 
-/// The curated Milestone 1 mock catalog: 4 providers, 7 applications, 3 agents.
+/// The curated Milestone 1 mock catalog: 4 providers, 6 applications, 3 agents.
 ///
-/// This is sample data only. No adapter performs real discovery, reads real
-/// usage files, or holds credentials.
+/// Mock adapters are sample data only: they perform no real discovery, read
+/// no real usage files, and hold no credentials. The live registry adds the
+/// real `OpenCodeAdapter` alongside these mocks.
 nonisolated enum MockIntegrationCatalog {
 
     /// Definitions are time-independent: each usage sample stores an age in
@@ -24,9 +25,22 @@ nonisolated enum MockIntegrationCatalog {
         try IntegrationRegistry(adapters: adapters(now: now))
     }
 
+    /// Mock-only registry (13 adapters, no `opencode`).
+    static var mockRegistry: IntegrationRegistry {
+        try! registry()
+    }
+
+    /// Live registry: mock adapters plus the real `OpenCodeAdapter`
+    /// (14 adapters, exactly one `opencode`).
+    static func liveRegistry(now: Date = Date()) throws -> IntegrationRegistry {
+        var liveAdapters: [any UsageSourceAdapter] = adapters(now: now)
+        liveAdapters.append(OpenCodeAdapter())
+        return try IntegrationRegistry(adapters: liveAdapters)
+    }
+
     /// Default registry for the live app. The catalog is curated with unique
     /// identifiers, so a duplicate is a programmer error caught by tests.
     static var defaultRegistry: IntegrationRegistry {
-        try! registry()
+        try! liveRegistry()
     }
 }
