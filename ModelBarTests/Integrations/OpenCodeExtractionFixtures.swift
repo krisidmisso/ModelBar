@@ -79,6 +79,15 @@ nonisolated final class OpenCodeWALFixture: @unchecked Sendable {
         try Self.exec("ALTER TABLE session_v2 ADD COLUMN future_col TEXT;", handle: handle)
     }
 
+    /// Rewrites the session's model/cost in the uncheckpointed WAL to values the
+    /// mapper flags (unparseable plain model + negative cost → invalidCost wins).
+    func corruptSessionModelInWAL() throws {
+        guard let handle else {
+            throw OpenCodeFixtureError.message("WAL fixture connection is closed")
+        }
+        try Self.exec("UPDATE session_v2 SET model = 'not json', cost = -1;", handle: handle)
+    }
+
     /// Exact bytes and modification dates of the persisted database and WAL
     /// files. The `-shm` wal-index is deliberately excluded: it is volatile
     /// shared memory that SQLite updates with reader-lock registrations for
