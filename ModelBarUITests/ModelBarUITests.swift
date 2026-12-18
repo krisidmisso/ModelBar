@@ -98,20 +98,26 @@ final class ModelBarUITests: XCTestCase {
 
         select("integrations", in: app)
         waitForSection("integrations", in: app)
-        XCTAssertTrue(app.staticTexts["Providers"].waitForExistence(timeout: 10))
-        XCTAssertTrue(app.staticTexts["Applications"].waitForExistence(timeout: 10))
-        XCTAssertTrue(app.staticTexts["Agents"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["Coding Agents"].waitForExistence(timeout: 10))
         XCTAssertTrue(
-            element(ID.integrationRow("openai"), in: app).waitForExistence(timeout: 10),
-            "OpenAI should be listed"
+            element(ID.integrationRow("cursor"), in: app).waitForExistence(timeout: 10),
+            "Cursor should be listed"
         )
         XCTAssertTrue(
             element(ID.integrationRow("claude-code"), in: app).waitForExistence(timeout: 10),
             "Claude Code should be listed"
         )
         XCTAssertTrue(
-            element(ID.integrationRow("hermes-agent"), in: app).waitForExistence(timeout: 10),
-            "Hermes Agent should be listed"
+            element(ID.integrationRow("codex-cli"), in: app).waitForExistence(timeout: 10),
+            "Codex CLI should be listed"
+        )
+        XCTAssertFalse(
+            element(ID.integrationRow("openai"), in: app).exists,
+            "Provider APIs should not be listed"
+        )
+        XCTAssertFalse(
+            element(ID.integrationRow("chatgpt-desktop"), in: app).exists,
+            "Desktop chat apps should not be listed"
         )
 
         select("history", in: app)
@@ -158,10 +164,10 @@ final class ModelBarUITests: XCTestCase {
 
         select("integrations", in: app)
         waitForSection("integrations", in: app)
-        let openAIRow = element(ID.integrationRow("openai"), in: app)
-        XCTAssertTrue(openAIRow.waitForExistence(timeout: 10))
+        let cursorRow = element(ID.integrationRow("cursor"), in: app)
+        XCTAssertTrue(cursorRow.waitForExistence(timeout: 10))
 
-        let status = element(ID.integrationStatus("openai"), in: app)
+        let status = element(ID.integrationStatus("cursor"), in: app)
         XCTAssertTrue(status.waitForExistence(timeout: 10))
         let statusLabel = status.label.isEmpty ? (status.value as? String ?? "") : status.label
         XCTAssertTrue(
@@ -170,12 +176,12 @@ final class ModelBarUITests: XCTestCase {
         )
 
         XCTAssertTrue(
-            openAIRow.staticTexts["Cost"].exists,
-            "OpenAI declares actual-cost support"
+            statusLabel.contains("Cost"),
+            "Cursor declares actual-cost support; got \(statusLabel)"
         )
         XCTAssertTrue(
-            openAIRow.staticTexts["Tokens"].exists,
-            "OpenAI declares token-breakdown support"
+            cursorRow.buttons.firstMatch.label.contains("Tokens"),
+            "Coding agents declare token-breakdown support"
         )
     }
 

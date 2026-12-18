@@ -88,6 +88,64 @@ struct AppModelTests {
         #expect(persisted.first?.capabilities.supportsHistoricalUsage == true)
     }
 
+    @Test("Refresh drops previously persisted integrations outside the active catalog")
+    func refreshPrunesStaleIntegrations() async throws {
+        let testDatabase = try TestDatabase()
+        defer { testDatabase.destroy() }
+        let database = try await testDatabase.open()
+        try await IntegrationRepository(database: database).save(makeIntegration())
+        let adapter = DiscoveryFakeAdapter(
+            id: "cursor",
+            category: .application,
+            subcategory: .developerTool,
+            outcome: .result(DiscoveryResult(integrationID: "cursor", status: .supported))
+        )
+        let model = AppModel(
+            database: database,
+            registry: try IntegrationRegistry(adapters: [adapter])
+        )
+
+        await model.refresh()
+
+        #expect(model.integrations.map(\.id) == ["cursor"])
+        let persisted = try await IntegrationRepository(database: database).integrations()
+        #expect(persisted.map(\.id) == ["cursor"])
+    }
+
+    @Test("Refresh hides usage from integrations outside the active catalog")
+    func refreshHidesUntrackedUsage() async throws {
+        let testDatabase = try TestDatabase()
+        defer { testDatabase.destroy() }
+        let database = try await testDatabase.open()
+        let staleRecord = try UsageRecord(
+            timestamp: Date(timeIntervalSince1970: 1_700_000_000),
+            provider: "openai",
+            model: "gpt-5",
+            inputTokens: 10,
+            outputTokens: 5,
+            costUSD: 1,
+            costType: .providerReported,
+            source: .providerAPI,
+            integrationID: "openai"
+        )
+        try await UsageRepository(database: database).insert(staleRecord)
+        let adapter = DiscoveryFakeAdapter(
+            id: "cursor",
+            category: .application,
+            subcategory: .developerTool,
+            outcome: .result(DiscoveryResult(integrationID: "cursor", status: .supported))
+        )
+        let model = AppModel(
+            database: database,
+            registry: try IntegrationRegistry(adapters: [adapter])
+        )
+
+        await model.refresh()
+
+        #expect(model.usageRecords.isEmpty)
+        #expect(model.summary.recordCount == 0)
+    }
+
     @Test("Refresh records adapter failures without clearing other integrations")
     func refreshIsolatesFailures() async throws {
         let testDatabase = try TestDatabase()

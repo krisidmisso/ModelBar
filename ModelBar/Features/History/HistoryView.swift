@@ -31,7 +31,7 @@ struct HistoryView: View {
                     Text(
                         filter.isActive
                             ? "Adjust or clear the filters to see more usage."
-                            : "Individual usage records will appear here with provider, model, token, cost, and source details."
+                            : "Individual usage records will appear here with coding agent, model, token, cost, and source details."
                     )
                 } actions: {
                     if filter.isActive {
@@ -62,19 +62,9 @@ struct HistoryView: View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 12) {
                 filterMenu(
-                    title: "Provider",
-                    selection: $filter.providerID,
-                    options: options.providers
-                )
-                filterMenu(
-                    title: "Application",
+                    title: "Coding Agent",
                     selection: $filter.applicationID,
                     options: options.applications
-                )
-                filterMenu(
-                    title: "Agent",
-                    selection: $filter.agentID,
-                    options: options.agents
                 )
                 filterMenu(
                     title: "Model",
@@ -194,11 +184,11 @@ private struct HistoryRow: View {
             }
 
             HStack(spacing: 14) {
+                if let application = record.application {
+                    Label(integrations.displayName(for: application), systemImage: "terminal")
+                }
                 if let provider = record.provider {
                     Label(integrations.displayName(for: provider), systemImage: "cloud")
-                }
-                if let application = record.application {
-                    Label(integrations.displayName(for: application), systemImage: "macwindow")
                 }
                 if let agent = record.agent {
                     Label(integrations.displayName(for: agent), systemImage: "cpu")

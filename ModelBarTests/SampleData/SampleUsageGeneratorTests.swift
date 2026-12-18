@@ -5,6 +5,8 @@ import Testing
 @Suite("SampleUsageGenerator")
 struct SampleUsageGeneratorTests {
 
+    private let codingAgentIDs: Set<String> = ["opencode", "claude-code", "codex-cli", "cursor"]
+
     private var calendar: Calendar {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(secondsFromGMT: 0)!
@@ -34,13 +36,14 @@ struct SampleUsageGeneratorTests {
         #expect(first.count >= 25)
     }
 
-    @Test("Covers every category, cost type, and a variety of models and projects")
+    @Test("Covers only coding agents, every cost type, and a variety of models and projects")
     func coversRequiredVariety() throws {
         let records = try SampleUsageGenerator(referenceDate: now, calendar: calendar).records()
 
-        #expect(Set(records.compactMap(\.provider)).count >= 3)
-        #expect(Set(records.compactMap(\.application)).count >= 3)
-        #expect(Set(records.compactMap(\.agent)).count >= 1)
+        #expect(Set(records.map(\.integrationID)) == codingAgentIDs)
+        #expect(records.allSatisfy { $0.provider == nil })
+        #expect(records.allSatisfy { $0.agent == nil })
+        #expect(Set(records.compactMap(\.application)) == codingAgentIDs)
         #expect(Set(records.map(\.costType)) == Set(CostType.allCases))
         #expect(Set(records.compactMap(\.model)).count >= 6)
         #expect(Set(records.compactMap(\.project)).count >= 4)
@@ -66,10 +69,11 @@ struct SampleUsageGeneratorTests {
         let pair = records.filter { $0.externalRequestID == "sample-shared-001" }
 
         #expect(pair.count == 2)
-        #expect(Set(pair.map(\.integrationID)) == ["openai", "cursor"])
+        #expect(Set(pair.map(\.integrationID)) == ["claude-code", "cursor"])
         #expect(Set(pair.map(\.costType)) == [.providerReported, .unknown])
-        #expect(pair.contains { $0.provider == "openai" })
+        #expect(pair.allSatisfy { $0.provider == nil && $0.agent == nil })
         #expect(pair.contains { $0.application == "cursor" })
+        #expect(pair.contains { $0.application == "claude-code" })
     }
 
     @Test("Unknown records carry no amount; priced records carry an amount")

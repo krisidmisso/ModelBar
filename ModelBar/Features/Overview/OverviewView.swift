@@ -137,22 +137,10 @@ struct OverviewView: View {
                     spacing: 16
                 ) {
                     BreakdownCard(
-                        title: "Spending by Provider",
-                        items: overview.providerSpend,
-                        primary: .cost,
-                        emptyMessage: "No provider usage in the last 30 days."
-                    )
-                    BreakdownCard(
-                        title: "Usage by Application",
+                        title: "Usage by Coding Agent",
                         items: overview.applicationUsage,
                         primary: .tokens,
-                        emptyMessage: "No application usage in the last 30 days."
-                    )
-                    BreakdownCard(
-                        title: "Usage by Agent",
-                        items: overview.agentUsage,
-                        primary: .tokens,
-                        emptyMessage: "No agent usage in the last 30 days."
+                        emptyMessage: "No coding-agent usage in the last 30 days."
                     )
                     BreakdownCard(
                         title: "Usage by Model",

@@ -1,64 +1,16 @@
 import Foundation
 
-/// Mock application integrations.
+/// Mock coding-agent integrations.
 ///
-/// Applications are not limited to coding tools: assistants, chat apps, and
-/// developer tools share this category. Claude Desktop and Claude Code are
-/// deliberately distinct integrations with different capabilities.
+/// ModelBar tracks coding agents only. Provider APIs, desktop chat apps, and
+/// automation platforms are intentionally excluded from the catalog.
 nonisolated enum MockApplications {
     static func definitions() -> [MockIntegrationDefinition] {
         [
-            claudeDesktop,
-            chatGPTDesktop,
             cursor,
             claudeCode,
             codexCLI,
-            perplexity,
         ]
-    }
-
-    private static var claudeDesktop: MockIntegrationDefinition {
-        MockIntegrationDefinition(
-            id: "claude-desktop",
-            displayName: "Claude Desktop",
-            category: .application,
-            subcategory: .generalAssistant,
-            status: .detected,
-            connectionState: .notConnected,
-            metadata: IntegrationMetadata(
-                vendor: "Anthropic",
-                summary: "Claude desktop app. The app is installed, but its usage is not exposed.",
-                dataSources: ["application bundle"],
-                limitations: ["Detected only; no readable usage source is available."],
-                requiredPermissions: [],
-                documentationURL: URL(string: "https://claude.ai")
-            ),
-            usageSource: .localDatabase
-        )
-    }
-
-    private static var chatGPTDesktop: MockIntegrationDefinition {
-        MockIntegrationDefinition(
-            id: "chatgpt-desktop",
-            displayName: "ChatGPT Desktop",
-            category: .application,
-            subcategory: .generalAssistant,
-            status: .needsPermission,
-            connectionState: .needsAuthentication,
-            metadata: IntegrationMetadata(
-                vendor: "OpenAI",
-                summary: "ChatGPT desktop app. Reading local usage requires file access.",
-                dataSources: ["application bundle", "local cache"],
-                limitations: ["Requires Full Disk Access before usage can be read."],
-                requiredPermissions: ["Full Disk Access"],
-                documentationURL: URL(string: "https://chatgpt.com")
-            ),
-            capabilities: UsageCapabilities(
-                supportsHistoricalUsage: true,
-                supportsTokenBreakdown: true
-            ),
-            usageSource: .localDatabase
-        )
     }
 
     private static var cursor: MockIntegrationDefinition {
@@ -205,26 +157,6 @@ nonisolated enum MockApplications {
                     session: "sess-codex-2"
                 ),
             ]
-        )
-    }
-
-    private static var perplexity: MockIntegrationDefinition {
-        MockIntegrationDefinition(
-            id: "perplexity",
-            displayName: "Perplexity",
-            category: .application,
-            subcategory: .generalAssistant,
-            status: .unsupported,
-            connectionState: .notConnected,
-            metadata: IntegrationMetadata(
-                vendor: "Perplexity",
-                summary: "Consumer search app with no per-account usage API for ModelBar.",
-                dataSources: ["application bundle"],
-                limitations: ["No supported usage source in Milestone 1."],
-                requiredPermissions: [],
-                documentationURL: URL(string: "https://www.perplexity.ai")
-            ),
-            usageSource: .applicationAPI
         )
     }
 }

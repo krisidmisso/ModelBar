@@ -28,7 +28,7 @@ struct IntegrationDetailView: View {
         List {
             Section("Status") {
                 LabeledContent("Integration") { Text(integration.displayName) }
-                LabeledContent("Category") { Text(integration.category.displayName) }
+                LabeledContent("Type") { Text(categoryLabel(for: integration)) }
                 LabeledContent("Status") { IntegrationStatusBadge(status: integration.status) }
                 LabeledContent("Connection") { Text(connectionLabel(for: integration)) }
                 if let sourceLocation = integration.metadata.sourceLocation {
@@ -76,7 +76,6 @@ struct IntegrationDetailView: View {
 
             if !records.isEmpty {
                 breakdownSection(title: "By model", rows: grouped(records) { $0.model ?? "(unknown model)" })
-                breakdownSection(title: "By provider", rows: grouped(records) { $0.provider ?? "(unknown provider)" })
                 breakdownSection(title: "By project", rows: grouped(records) { $0.project ?? "(no project)" })
                 breakdownSection(title: "By day", rows: groupedByDay(records))
                 breakdownSection(title: "By session", rows: grouped(records) { $0.sessionID ?? $0.sourceRecordID ?? $0.id.uuidString })
@@ -113,6 +112,13 @@ struct IntegrationDetailView: View {
                 }
             }
         }
+    }
+
+    private func categoryLabel(for integration: Integration) -> String {
+        if integration.category == .application && integration.subcategory == .developerTool {
+            return "Coding Agent"
+        }
+        return integration.category.displayName
     }
 
     private func connectionLabel(for integration: Integration) -> String {

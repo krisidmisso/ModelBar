@@ -61,6 +61,10 @@ nonisolated struct IntegrationRepository: Sendable {
         return try rows.first.map(Self.integration(from:))
     }
 
+    func delete(id: String) async throws {
+        try await database.execute("DELETE FROM integrations WHERE id = ?;", [.text(id)])
+    }
+
     func deleteAll() async throws {
         try await database.execute("DELETE FROM integrations;")
     }

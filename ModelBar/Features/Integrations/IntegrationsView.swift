@@ -3,34 +3,25 @@ import SwiftUI
 struct IntegrationsView: View {
     @Environment(AppModel.self) private var model
 
-    private let groups: [IntegrationCategory] = [.provider, .application, .agent]
-
     var body: some View {
-        let list = IntegrationList(integrations: model.integrations)
+        let items = IntegrationList(integrations: model.integrations).items(for: .application)
         NavigationStack {
             Group {
-                if model.integrations.isEmpty {
+                if items.isEmpty {
                     ContentUnavailableView {
-                        Label("No integrations", systemImage: "square.stack.3d.up")
+                        Label("No coding agents", systemImage: "terminal")
                     } description: {
-                        Text("Integrations will appear here as they are detected or connected.")
+                        Text("Coding agents will appear here as they are detected or connected.")
                     }
                 } else {
                     List {
-                        ForEach(groups, id: \.self) { category in
-                            let items = list.items(for: category)
-                            Section(category.displayName) {
-                                if items.isEmpty {
-                                    Text("No \(category.displayName.lowercased()) found.")
-                                        .foregroundStyle(.secondary)
-                                } else {
-                                    ForEach(items) { integration in
-                                        NavigationLink(value: integration.id) {
-                                            IntegrationRow(integration: integration)
-                                        }
-                                        .accessibilityIdentifier(AccessibilityID.integrationRow(integration.id))
-                                    }
+                        Section("Coding Agents") {
+                            ForEach(items) { integration in
+                                NavigationLink(value: integration.id) {
+                                    IntegrationRow(integration: integration)
                                 }
+                                .accessibilityElement(children: .contain)
+                                .accessibilityIdentifier(AccessibilityID.integrationRow(integration.id))
                             }
                         }
                     }
@@ -56,7 +47,7 @@ private struct IntegrationRow: View {
 
     var body: some View {
         HStack(alignment: .top, spacing: 12) {
-            Image(systemName: integration.category.systemImage)
+            Image(systemName: "terminal")
                 .font(.title3)
                 .foregroundStyle(.tint)
                 .frame(width: 24)

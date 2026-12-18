@@ -6,85 +6,64 @@ import Testing
 struct MockIntegrationCatalogTests {
 
     private let reference = Date(timeIntervalSince1970: 1_760_000_000)
+    private let codingAgentIDs: Set<String> = ["claude-code", "codex-cli", "cursor"]
 
     private var definitions: [MockIntegrationDefinition] {
         MockIntegrationCatalog.definitions(now: reference)
     }
 
-    @Test("Provides 4 providers, 6 applications, and 3 agents")
-    func categoryCounts() {
-        #expect(definitions.filter { $0.category == .provider }.count == 4)
-        #expect(definitions.filter { $0.category == .application }.count == 6)
-        #expect(definitions.filter { $0.category == .agent }.count == 3)
-        #expect(definitions.count == 13)
+    @Test("Provides only the three mock coding agents")
+    func codingAgentCatalog() {
+        #expect(definitions.count == 3)
+        #expect(Set(definitions.map(\.id)) == codingAgentIDs)
+        #expect(definitions.allSatisfy { $0.category == .application })
+        #expect(definitions.allSatisfy { $0.subcategory == .developerTool })
     }
 
-    @Test("Identifier set is unique and stable across categories")
+    @Test("Providers, desktop chat apps, and automation agents are excluded")
+    func excludesNonCodingIntegrations() {
+        let ids = Set(definitions.map(\.id))
+        let excluded = [
+            "openai", "anthropic", "google-gemini", "openrouter",
+            "claude-desktop", "chatgpt-desktop", "perplexity",
+            "hermes-agent", "openclaw", "n8n",
+        ]
+
+        for id in excluded {
+            #expect(!ids.contains(id))
+        }
+        #expect(definitions.allSatisfy { $0.category == .application })
+    }
+
+    @Test("Identifier set is unique and stable")
     func uniqueIdentifiers() {
         let ids = definitions.map(\.id)
 
         #expect(Set(ids).count == ids.count)
-        #expect(Set(ids) == Set([
-            "openai",
-            "anthropic",
-            "google-gemini",
-            "openrouter",
-            "claude-desktop",
-            "chatgpt-desktop",
-            "cursor",
-            "claude-code",
-            "codex-cli",
-            "perplexity",
-            "hermes-agent",
-            "openclaw",
-            "n8n",
-        ]))
+        #expect(Set(ids) == codingAgentIDs)
     }
 
-    @Test("Claude Desktop and Claude Code are distinct applications")
-    func claudeVariants() {
-        let desktop = definitions.first { $0.id == "claude-desktop" }
-        let code = definitions.first { $0.id == "claude-code" }
-
-        #expect(desktop?.category == .application)
-        #expect(code?.category == .application)
-        #expect(desktop?.displayName != code?.displayName)
-    }
-
-    @Test("Applications are not limited to coding tools")
-    func applicationsAreNotCodingOnly() {
-        let applicationIDs = Set(
-            definitions.filter { $0.category == .application }.map(\.id)
-        )
-
-        #expect(applicationIDs.contains("claude-desktop"))
-        #expect(applicationIDs.contains("chatgpt-desktop"))
-        #expect(applicationIDs.contains("perplexity"))
-    }
-
-    @Test("Capability matrix varies by integration")
+    @Test("Capability matrix varies by coding agent")
     func capabilityMatrix() {
         func capabilities(_ id: String) -> UsageCapabilities? {
             definitions.first { $0.id == id }?.capabilities
         }
 
-        #expect(capabilities("openai")?.supportsActualCost == true)
-        #expect(capabilities("openai")?.supportsLiveUsage == true)
-        #expect(capabilities("google-gemini")?.supportsActualCost == false)
-        #expect(capabilities("google-gemini")?.supportsTokenBreakdown == true)
+        #expect(capabilities("cursor")?.supportsActualCost == true)
+        #expect(capabilities("cursor")?.supportsTokenBreakdown == true)
+        #expect(capabilities("claude-code")?.supportsActualCost == false)
+        #expect(capabilities("claude-code")?.supportsTokenBreakdown == true)
+        #expect(capabilities("codex-cli")?.supportsSessionAttribution == true)
+        #expect(capabilities("codex-cli")?.supportsProjectAttribution == false)
         #expect(capabilities("opencode") == nil)
-        #expect(capabilities("claude-desktop") == UsageCapabilities())
     }
 
-    @Test("Statuses cover supported, partial, detected, permission, and unsupported")
+    @Test("All mock coding agents are supported and simulated")
     func statusCoverage() {
-        let statuses = Dictionary(uniqueKeysWithValues: definitions.map { ($0.id, $0.status) })
-
-        #expect(statuses["openai"] == .supported)
-        #expect(statuses["google-gemini"] == .partiallySupported)
-        #expect(statuses["claude-desktop"] == .detected)
-        #expect(statuses["chatgpt-desktop"] == .needsPermission)
-        #expect(statuses["perplexity"] == .unsupported)
+        for definition in definitions {
+            #expect(definition.status == .supported)
+            #expect(definition.connectionState == .simulated)
+        }
     }
 
     @Test("Cost examples include provider-reported, estimated, and unknown")
@@ -108,7 +87,7 @@ struct MockIntegrationCatalogTests {
     func registry() throws {
         let registry = try MockIntegrationCatalog.registry(now: reference)
 
-        #expect(registry.adapters.count == 13)
+        #expect(registry.adapters.count == 3)
     }
 
     @Test("Live registry adds exactly one real OpenCode adapter")
@@ -116,10 +95,10 @@ struct MockIntegrationCatalogTests {
         let live = try MockIntegrationCatalog.liveRegistry(now: reference)
         let openCodeAdapters = live.adapters.filter { $0.id == "opencode" }
 
-        #expect(live.adapters.count == 14)
+        #expect(live.adapters.count == 4)
         #expect(openCodeAdapters.count == 1)
         #expect(openCodeAdapters.first is OpenCodeAdapter)
-        #expect(MockIntegrationCatalog.defaultRegistry.adapters.count == 14)
+        #expect(MockIntegrationCatalog.defaultRegistry.adapters.count == 4)
         #expect(MockIntegrationCatalog.defaultRegistry.adapters.filter { $0.id == "opencode" }.count == 1)
     }
 
@@ -127,7 +106,7 @@ struct MockIntegrationCatalogTests {
     func mockRegistryHasNoOpenCode() {
         let mock = MockIntegrationCatalog.mockRegistry
 
-        #expect(mock.adapters.count == 13)
+        #expect(mock.adapters.count == 3)
         #expect(!mock.adapters.contains { $0.id == "opencode" })
     }
 
@@ -137,7 +116,7 @@ struct MockIntegrationCatalogTests {
         let report = await DiscoveryCoordinator(registry: registry).discoverAll(now: reference)
 
         #expect(report.failures.isEmpty)
-        #expect(report.integrations.count == 13)
+        #expect(report.integrations.count == 3)
         #expect(report.integrations.map(\.id) == definitions.map(\.id).sorted())
 
         for integration in report.integrations {
@@ -145,17 +124,8 @@ struct MockIntegrationCatalogTests {
             #expect(integration.status == definition?.status)
             #expect(integration.displayName == definition?.displayName)
             #expect(integration.category == definition?.category)
+            #expect(integration.connectionState == .simulated)
         }
-    }
-
-    @Test("Detected integrations are never promoted to supported")
-    func detectedIsNotPromoted() async throws {
-        let registry = try MockIntegrationCatalog.registry(now: reference)
-        let report = await DiscoveryCoordinator(registry: registry).discoverAll(now: reference)
-
-        let desktop = report.integrations.first { $0.id == "claude-desktop" }
-        #expect(desktop?.status == .detected)
-        #expect(desktop?.capabilities == UsageCapabilities())
     }
 
     @Test("AppModel refresh persists the mock catalog")
@@ -171,10 +141,10 @@ struct MockIntegrationCatalogTests {
 
         await model.refresh()
 
-        #expect(model.integrations.count == 13)
+        #expect(model.integrations.count == 3)
         #expect(model.lastError == nil)
 
         let persisted = try await IntegrationRepository(database: database).integrations()
-        #expect(persisted.count == 13)
+        #expect(persisted.count == 3)
     }
 }

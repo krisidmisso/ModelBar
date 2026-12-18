@@ -250,7 +250,7 @@ struct OpenCodeSyncWiringTests {
     func liveUITestingUsesMockRegistryOnly() async throws {
         let model = AppModel.live(options: LaunchOptions(mode: .uiTesting))
         await model.start()
-        #expect(model.integrations.count == 13)
+        #expect(model.integrations.map(\.id) == ["claude-code", "codex-cli", "cursor"])
         #expect(!model.integrations.contains { $0.id == "opencode" })
     }
 }

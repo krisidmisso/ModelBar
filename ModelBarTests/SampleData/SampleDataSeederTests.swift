@@ -89,12 +89,13 @@ struct SampleDataSeederTests {
         let pair = records.filter { $0.externalRequestID == "sample-shared-001" }
         #expect(pair.count == 2)
 
-        let provider = try #require(pair.first { $0.provider == "openai" })
-        let application = try #require(pair.first { $0.application == "cursor" })
-        #expect(provider.reconciliationStatus == .matched)
-        #expect(application.reconciliationStatus == .confirmedDuplicate)
-        #expect(provider.reconciledWithID == application.id)
-        #expect(application.reconciledWithID == provider.id)
+        let primary = try #require(pair.first { $0.application == "cursor" })
+        let duplicate = try #require(pair.first { $0.application == "claude-code" })
+        #expect(primary.provider == nil)
+        #expect(primary.reconciliationStatus == .matched)
+        #expect(duplicate.reconciliationStatus == .confirmedDuplicate)
+        #expect(primary.reconciledWithID == duplicate.id)
+        #expect(duplicate.reconciledWithID == primary.id)
     }
 
     @Test("Seeded summaries match aggregation of the persisted records")

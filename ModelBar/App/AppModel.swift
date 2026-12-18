@@ -139,6 +139,12 @@ final class AppModel {
             let report = await DiscoveryCoordinator(registry: registry, credentialStore: credentialStore).discoverAll()
             let existingIntegrations = try await integrationRepository.integrations()
             let existingByID = Dictionary(uniqueKeysWithValues: existingIntegrations.map { ($0.id, $0) })
+            if !report.integrations.isEmpty {
+                let reportedIDs = Set(report.integrations.map(\.id))
+                for existing in existingIntegrations where !reportedIDs.contains(existing.id) {
+                    try await integrationRepository.delete(id: existing.id)
+                }
+            }
             for integration in report.integrations {
                 try await integrationRepository.save(
                     Self.preservingDiagnostics(of: integration, from: existingByID[integration.id])
@@ -338,8 +344,16 @@ final class AppModel {
 
     private func reloadUsage() async throws {
         let records = try await usageRepository.allRecords()
-        usageRecords = records
-        summary = try UsageAggregationService().summarize(records)
+        if integrations.isEmpty {
+            usageRecords = records
+        } else {
+            // Only surface usage for integrations in the active catalog. This
+            // hides legacy rows left behind by removed mock providers/apps
+            // without deleting the underlying records.
+            let trackedIDs = Set(integrations.map(\.id))
+            usageRecords = records.filter { trackedIDs.contains($0.integrationID) }
+        }
+        summary = try UsageAggregationService().summarize(usageRecords)
     }
 
     /// Discovery rebuilds an integration from adapter metadata, so it carries
