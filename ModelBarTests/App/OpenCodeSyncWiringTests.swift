@@ -54,11 +54,44 @@ struct OpenCodeSyncWiringTests {
         #expect(model.usageRecords.filter { $0.integrationID == "opencode" }.count == 1)
         #expect(model.usageRecords.first?.sourceRecordID == "wal-session")
         #expect(try await UsageRepository(database: database).sampleRecordCount() == 0)
-        #expect(model.integrations.first { $0.id == "opencode" }?.status == .supported)
-        #expect(model.integrations.first { $0.id == "opencode" }?.connectionState == .connected)
+        let firstSync = model.integrations.first { $0.id == "opencode" }
+        #expect(firstSync?.status == .supported)
+        #expect(firstSync?.connectionState == .connected)
+        #expect(firstSync?.metadata.sourceLocation == fixture.databasePath)
+        #expect(firstSync?.metadata.sourceVersion == "2.5.1")
+        #expect(firstSync?.metadata.lastSuccessfulSyncAt != nil)
 
         await model.refresh()
         #expect(try await UsageRepository(database: database).recordCount() == 1)
+        let secondSync = model.integrations.first { $0.id == "opencode" }
+        #expect(secondSync?.metadata.sourceLocation == fixture.databasePath)
+        #expect(secondSync?.metadata.lastSuccessfulSyncAt != nil)
+    }
+
+    @Test("Failed resync preserves last successful synchronization and source metadata")
+    func failedResyncPreservesLastSuccessfulSync() async throws {
+        let fixture = try OpenCodeWALFixture()
+        let testDatabase = try TestDatabase()
+        defer { testDatabase.destroy() }
+        let database = try await testDatabase.open()
+        let model = AppModel(
+            database: database,
+            registry: try IntegrationRegistry(adapters: [adapterForFixture(fixture)])
+        )
+
+        await model.refresh()
+        let firstSync = try #require(
+            model.integrations.first { $0.id == "opencode" }?.metadata.lastSuccessfulSyncAt
+        )
+
+        try fixture.alterSessionSchemaInWAL()
+        await model.refresh()
+
+        let integration = try #require(model.integrations.first { $0.id == "opencode" })
+        #expect(model.lastError != nil)
+        #expect(integration.metadata.lastSuccessfulSyncAt == firstSync)
+        #expect(integration.metadata.sourceLocation == fixture.databasePath)
+        #expect(integration.metadata.sourceVersion == "2.5.1")
     }
 
     @Test("Refresh re-syncs real records after delete-all")

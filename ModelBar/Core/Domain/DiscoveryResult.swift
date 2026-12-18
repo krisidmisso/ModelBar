@@ -21,6 +21,10 @@ nonisolated struct DiscoveryResult: Codable, Hashable, Sendable {
     let capabilities: UsageCapabilities
     let limitations: [String]
     let requiredPermissions: [String]
+    /// Location of the usage source discovered, when known.
+    let sourceLocation: String?
+    /// Version of the usage source discovered, when known.
+    let sourceVersion: String?
 
     init(
         integrationID: String,
@@ -29,7 +33,9 @@ nonisolated struct DiscoveryResult: Codable, Hashable, Sendable {
         evidence: [DiscoveryEvidence] = [],
         capabilities: UsageCapabilities = UsageCapabilities(),
         limitations: [String] = [],
-        requiredPermissions: [String] = []
+        requiredPermissions: [String] = [],
+        sourceLocation: String? = nil,
+        sourceVersion: String? = nil
     ) {
         self.integrationID = integrationID
         self.status = status
@@ -38,5 +44,7 @@ nonisolated struct DiscoveryResult: Codable, Hashable, Sendable {
         self.capabilities = capabilities
         self.limitations = limitations
         self.requiredPermissions = requiredPermissions
+        self.sourceLocation = sourceLocation
+        self.sourceVersion = sourceVersion
     }
 }

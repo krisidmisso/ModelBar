@@ -122,7 +122,9 @@ nonisolated final class OpenCodeAdapter: UsageSourceAdapter, @unchecked Sendable
             evidence: evidence,
             capabilities: await capabilities(),
             limitations: limitations,
-            requiredPermissions: metadata.requiredPermissions
+            requiredPermissions: metadata.requiredPermissions,
+            sourceLocation: installation.databasePath,
+            sourceVersion: installation.version
         )
     }
 

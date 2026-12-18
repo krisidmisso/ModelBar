@@ -87,6 +87,8 @@ struct OpenCodeAdapterTests {
         #expect(result.status == .supported)
         #expect(result.evidence == [.usageSource(path: "/tmp/opencode.db")])
         #expect(result.limitations.isEmpty)
+        #expect(result.sourceLocation == "/tmp/opencode.db")
+        #expect(result.sourceVersion == "2.5.1")
         #expect(adapter.defaultConnectionState == .connected)
     }
 

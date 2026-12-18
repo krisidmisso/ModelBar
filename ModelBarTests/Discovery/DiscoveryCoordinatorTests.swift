@@ -241,6 +241,30 @@ struct DiscoveryCoordinatorTests {
         #expect(report.integrations.first?.metadata.limitations == ["base", "extra"])
     }
 
+    @Test("Discovery source diagnostics persist in metadata")
+    func sourceDiagnosticsPersistInMetadata() async throws {
+        let adapter = StubSourceAdapter(sourceLocation: "/tmp/opencode.db", sourceVersion: "2.5.1")
+        let registry = try IntegrationRegistry(adapters: [adapter])
+
+        let report = await DiscoveryCoordinator(registry: registry).discoverAll()
+
+        let metadata = report.integrations.first?.metadata
+        #expect(metadata?.sourceLocation == "/tmp/opencode.db")
+        #expect(metadata?.sourceVersion == "2.5.1")
+        #expect(metadata?.lastSuccessfulSyncAt == nil)
+    }
+
+    @Test("Evidence usage source path fills a missing source location")
+    func evidencePathFillsSourceLocation() async throws {
+        let adapter = StubSourceAdapter(sourceLocation: nil, sourceVersion: nil)
+        let registry = try IntegrationRegistry(adapters: [adapter])
+
+        let report = await DiscoveryCoordinator(registry: registry).discoverAll()
+
+        #expect(report.integrations.first?.metadata.sourceLocation == "/tmp/stub.db")
+        #expect(report.integrations.first?.metadata.sourceVersion == nil)
+    }
+
     @Test("Stored required credential marks integration as connected")
     func storedCredentialConnects() async throws {
         let adapter = CredentialRequiringAdapter(
@@ -288,6 +312,31 @@ nonisolated struct CredentialRequiringAdapter: UsageSourceAdapter {
 
     func discover() async throws -> DiscoveryResult { result }
     func capabilities() async -> UsageCapabilities { result.capabilities }
+    func fetchUsage(from: Date, to: Date) async throws -> [UsageRecord] { [] }
+}
+
+nonisolated struct StubSourceAdapter: UsageSourceAdapter {
+    let id = "stub-source"
+    let displayName = "Stub Source"
+    let category: IntegrationCategory = .application
+    let subcategory: IntegrationSubcategory = .developerTool
+    let metadata = IntegrationMetadata(summary: "Stub source fixture")
+    let sourceLocation: String?
+    let sourceVersion: String?
+
+    func discover() async throws -> DiscoveryResult {
+        DiscoveryResult(
+            integrationID: id,
+            status: .supported,
+            detectedAt: Date(timeIntervalSince1970: 1_700_000_000),
+            evidence: [.usageSource(path: "/tmp/stub.db")],
+            capabilities: UsageCapabilities(),
+            sourceLocation: sourceLocation,
+            sourceVersion: sourceVersion
+        )
+    }
+
+    func capabilities() async -> UsageCapabilities { UsageCapabilities() }
     func fetchUsage(from: Date, to: Date) async throws -> [UsageRecord] { [] }
 }
 

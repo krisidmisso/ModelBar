@@ -75,7 +75,9 @@ nonisolated struct DiscoveryCoordinator: Sendable {
                 dataSources: adapter.metadata.dataSources,
                 limitations: mergedLimitations,
                 requiredPermissions: adapter.metadata.requiredPermissions,
-                documentationURL: adapter.metadata.documentationURL
+                documentationURL: adapter.metadata.documentationURL,
+                sourceLocation: result.sourceLocation ?? Self.usageSourcePath(in: result.evidence),
+                sourceVersion: result.sourceVersion
             )
             return .success(
                 Integration(
@@ -110,6 +112,15 @@ nonisolated struct DiscoveryCoordinator: Sendable {
                 DiscoveryFailure(integrationID: adapter.id, message: message)
             )
         }
+    }
+
+    private static func usageSourcePath(in evidence: [DiscoveryEvidence]) -> String? {
+        for item in evidence {
+            if case .usageSource(let path) = item {
+                return path
+            }
+        }
+        return nil
     }
 
     private func connectionState(for adapter: any UsageSourceAdapter) async -> IntegrationConnectionState {

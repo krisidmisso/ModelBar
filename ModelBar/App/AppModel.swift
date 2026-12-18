@@ -137,8 +137,12 @@ final class AppModel {
 
         do {
             let report = await DiscoveryCoordinator(registry: registry, credentialStore: credentialStore).discoverAll()
+            let existingIntegrations = try await integrationRepository.integrations()
+            let existingByID = Dictionary(uniqueKeysWithValues: existingIntegrations.map { ($0.id, $0) })
             for integration in report.integrations {
-                try await integrationRepository.save(integration)
+                try await integrationRepository.save(
+                    Self.preservingDiagnostics(of: integration, from: existingByID[integration.id])
+                )
             }
             integrations = try await integrationRepository.integrations()
             budgets = try await budgetRepository.budgets()
@@ -157,6 +161,7 @@ final class AppModel {
             let syncResult = await UsageSyncService(registry: syncRegistry, repository: usageRepository)
                 .sync(from: .distantPast, to: .distantFuture)
 
+            let syncedAt = Date()
             var resaveError: String?
             for outcome in syncResult.outcomes {
                 guard let saved = integrations.first(where: { $0.id == outcome.integrationID }) else { continue }
@@ -164,14 +169,18 @@ final class AppModel {
                     !saved.metadata.limitations.contains($0)
                 }
                 guard outcome.connectionState != saved.connectionState
-                    || newLimitations != saved.metadata.limitations else { continue }
+                    || newLimitations != saved.metadata.limitations
+                    || saved.metadata.lastSuccessfulSyncAt != syncedAt else { continue }
                 let metadata = IntegrationMetadata(
                     vendor: saved.metadata.vendor,
                     summary: saved.metadata.summary,
                     dataSources: saved.metadata.dataSources,
                     limitations: newLimitations,
                     requiredPermissions: saved.metadata.requiredPermissions,
-                    documentationURL: saved.metadata.documentationURL
+                    documentationURL: saved.metadata.documentationURL,
+                    sourceLocation: saved.metadata.sourceLocation,
+                    sourceVersion: saved.metadata.sourceVersion,
+                    lastSuccessfulSyncAt: syncedAt
                 )
                 do {
                     try await integrationRepository.save(
@@ -331,5 +340,38 @@ final class AppModel {
         let records = try await usageRepository.allRecords()
         usageRecords = records
         summary = try UsageAggregationService().summarize(records)
+    }
+
+    /// Discovery rebuilds an integration from adapter metadata, so it carries
+    /// no prior sync history. Preserve source diagnostics and the last
+    /// successful sync time from the previously persisted row.
+    private static func preservingDiagnostics(
+        of integration: Integration,
+        from existing: Integration?
+    ) -> Integration {
+        guard let existing else { return integration }
+        let metadata = IntegrationMetadata(
+            vendor: integration.metadata.vendor,
+            summary: integration.metadata.summary,
+            dataSources: integration.metadata.dataSources,
+            limitations: integration.metadata.limitations,
+            requiredPermissions: integration.metadata.requiredPermissions,
+            documentationURL: integration.metadata.documentationURL,
+            sourceLocation: integration.metadata.sourceLocation ?? existing.metadata.sourceLocation,
+            sourceVersion: integration.metadata.sourceVersion ?? existing.metadata.sourceVersion,
+            lastSuccessfulSyncAt: existing.metadata.lastSuccessfulSyncAt
+        )
+        return Integration(
+            id: integration.id,
+            displayName: integration.displayName,
+            category: integration.category,
+            subcategory: integration.subcategory,
+            status: integration.status,
+            connectionState: integration.connectionState,
+            metadata: metadata,
+            capabilities: integration.capabilities,
+            lastDiscoveredAt: integration.lastDiscoveredAt,
+            lastErrorMessage: integration.lastErrorMessage
+        )
     }
 }

@@ -23,7 +23,7 @@ struct IntegrationDetailView: View {
     @ViewBuilder
     private func content(for integration: Integration) -> some View {
         let records = model.usageRecords.filter { $0.integrationID == integration.id }
-        let total = DetailSummary(records: records)
+        let total = IntegrationDetailSummary(records: records)
 
         List {
             Section("Status") {
@@ -31,11 +31,23 @@ struct IntegrationDetailView: View {
                 LabeledContent("Category") { Text(integration.category.displayName) }
                 LabeledContent("Status") { IntegrationStatusBadge(status: integration.status) }
                 LabeledContent("Connection") { Text(connectionLabel(for: integration)) }
+                if let sourceLocation = integration.metadata.sourceLocation {
+                    LabeledContent("Database location") {
+                        Text(sourceLocation)
+                            .textSelection(.enabled)
+                    }
+                }
+                if let sourceVersion = integration.metadata.sourceVersion {
+                    LabeledContent("Version") { Text(sourceVersion) }
+                }
+                LabeledContent("Last successful synchronization") {
+                    Text(formatted(integration.metadata.lastSuccessfulSyncAt))
+                }
                 LabeledContent("Last discovered") {
-                    Text(integration.lastDiscoveredAt?.formatted(date: .abbreviated, time: .shortened) ?? "Never")
+                    Text(formatted(integration.lastDiscoveredAt))
                 }
                 LabeledContent("Last refresh") {
-                    Text(model.lastRefreshDate?.formatted(date: .abbreviated, time: .shortened) ?? "Never")
+                    Text(formatted(model.lastRefreshDate))
                 }
                 if let error = integration.lastErrorMessage, !error.isEmpty {
                     LabeledContent("Last error") { Text(error).foregroundStyle(.red) }
@@ -47,9 +59,15 @@ struct IntegrationDetailView: View {
                     Text("No usage imported for this integration yet.")
                         .foregroundStyle(.secondary)
                 } else {
-                    LabeledContent("Total cost (known)") { Text(total.formattedCost) }
                     LabeledContent("Total tokens") { Text(total.formattedTokens) }
+                    LabeledContent("Input tokens") { Text(formattedTokens(total.inputTokens)) }
+                    LabeledContent("Output tokens") { Text(formattedTokens(total.outputTokens)) }
+                    LabeledContent("Cached tokens") { Text(formattedTokens(total.cachedTokens)) }
+                    LabeledContent("Total recorded cost (known)") { Text(total.formattedCost) }
+                    LabeledContent("Unknown cost records") { Text("\(total.unknownCount)") }
                     LabeledContent("Records") { Text("\(total.recordCount)") }
+                    LabeledContent("Sessions") { Text("\(total.sessionCount)") }
+                    LabeledContent("Projects") { Text("\(total.projectCount)") }
                     LabeledContent("Cost type (provider/calculated/unknown)") {
                         Text("\(total.providerReportedCount) / \(total.calculatedCount) / \(total.unknownCount)")
                     }
@@ -64,18 +82,34 @@ struct IntegrationDetailView: View {
                 breakdownSection(title: "By session", rows: grouped(records) { $0.sessionID ?? $0.sourceRecordID ?? $0.id.uuidString })
             }
 
-            Section("Diagnostics") {
-                CapabilityBadges(capabilities: integration.capabilities)
+            Section("Data information") {
+                LabeledContent("Source database") {
+                    Text(integration.metadata.sourceLocation ?? integration.metadata.dataSources.joined(separator: ", ").ifEmpty("Unknown"))
+                }
+                if !integration.metadata.dataSources.isEmpty {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("Data sources").font(.subheadline.weight(.medium))
+                        ForEach(integration.metadata.dataSources, id: \.self) { item in
+                            Text("• \(item)").font(.caption).foregroundStyle(.secondary)
+                        }
+                    }
+                }
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Capabilities").font(.subheadline.weight(.medium))
+                    CapabilityBadges(capabilities: integration.capabilities)
+                }
                 if !integration.metadata.limitations.isEmpty {
                     VStack(alignment: .leading, spacing: 4) {
-                        Text("Limitations").font(.subheadline.weight(.medium))
+                        Text("Limitations and unsupported fields").font(.subheadline.weight(.medium))
                         ForEach(integration.metadata.limitations, id: \.self) { item in
                             Text("• \(item)").font(.caption).foregroundStyle(.secondary)
                         }
                     }
                 }
-                if !integration.metadata.dataSources.isEmpty {
-                    LabeledContent("Data sources") { Text(integration.metadata.dataSources.joined(separator: ", ")) }
+                if let error = integration.lastErrorMessage, !error.isEmpty {
+                    LabeledContent("Synchronization error") {
+                        Text(error).foregroundStyle(.red)
+                    }
                 }
             }
         }
@@ -91,16 +125,26 @@ struct IntegrationDetailView: View {
         }
     }
 
-    private func grouped(_ records: [UsageRecord], key: (UsageRecord) -> String) -> [(String, DetailSummary)] {
+    private func formatted(_ date: Date?) -> String {
+        date?.formatted(date: .abbreviated, time: .shortened) ?? "Never"
+    }
+
+    private func formattedTokens(_ value: Int64) -> String {
+        let formatter = NumberFormatter()
+        formatter.numberStyle = .decimal
+        return formatter.string(from: NSNumber(value: value)) ?? "\(value)"
+    }
+
+    private func grouped(_ records: [UsageRecord], key: (UsageRecord) -> String) -> [(String, IntegrationDetailSummary)] {
         let groups = Dictionary(grouping: records, by: key)
-        return groups.map { name, items in (name, DetailSummary(records: items)) }
+        return groups.map { name, items in (name, IntegrationDetailSummary(records: items)) }
             .sorted { lhs, rhs in
                 if lhs.1.knownCostUSD == rhs.1.knownCostUSD { return lhs.0 < rhs.0 }
                 return lhs.1.knownCostUSD > rhs.1.knownCostUSD
             }
     }
 
-    private func groupedByDay(_ records: [UsageRecord]) -> [(String, DetailSummary)] {
+    private func groupedByDay(_ records: [UsageRecord]) -> [(String, IntegrationDetailSummary)] {
         let formatter = DateFormatter()
         formatter.dateFormat = "yyyy-MM-dd"
         formatter.timeZone = TimeZone(secondsFromGMT: 0)
@@ -108,7 +152,7 @@ struct IntegrationDetailView: View {
     }
 
     @ViewBuilder
-    private func breakdownSection(title: String, rows: [(String, DetailSummary)]) -> some View {
+    private func breakdownSection(title: String, rows: [(String, IntegrationDetailSummary)]) -> some View {
         Section(title) {
             ForEach(rows.prefix(20), id: \.0) { name, summary in
                 HStack {
@@ -124,21 +168,31 @@ struct IntegrationDetailView: View {
     }
 }
 
-private struct DetailSummary {
+nonisolated struct IntegrationDetailSummary: Equatable, Sendable {
     let recordCount: Int
+    let inputTokens: Int64
+    let outputTokens: Int64
+    let cachedTokens: Int64
     let totalTokens: Int64
     let knownCostUSD: Decimal
     let providerReportedCount: Int
     let calculatedCount: Int
     let unknownCount: Int
+    let sessionCount: Int
+    let projectCount: Int
 
     init(records: [UsageRecord]) {
         recordCount = records.count
-        totalTokens = records.reduce(Int64(0)) { $0 + $1.inputTokens + $1.outputTokens }
+        inputTokens = records.reduce(Int64(0)) { $0 + $1.inputTokens }
+        outputTokens = records.reduce(Int64(0)) { $0 + $1.outputTokens }
+        cachedTokens = records.reduce(Int64(0)) { $0 + $1.cachedInputTokens + $1.cacheCreationTokens }
+        totalTokens = inputTokens + outputTokens
         knownCostUSD = records.compactMap(\.costUSD).reduce(Decimal.zero, +)
         providerReportedCount = records.filter { $0.costType == .providerReported }.count
         calculatedCount = records.filter { $0.costType == .calculated }.count
         unknownCount = records.filter { $0.costType == .unknown }.count
+        sessionCount = Set(records.map { $0.sessionID ?? $0.sourceRecordID ?? $0.id.uuidString }).count
+        projectCount = Set(records.compactMap(\.project)).count
     }
 
     var formattedCost: String {
@@ -154,5 +208,11 @@ private struct DetailSummary {
         let formatter = NumberFormatter()
         formatter.numberStyle = .decimal
         return (formatter.string(from: NSNumber(value: totalTokens)) ?? "\(totalTokens)") + " tok"
+    }
+}
+
+private extension String {
+    func ifEmpty(_ fallback: String) -> String {
+        isEmpty ? fallback : self
     }
 }
