@@ -99,6 +99,72 @@ struct OverviewViewModelTests {
         #expect(overview.summary.recordCount == 3)
     }
 
+    @Test("Today, week, month, and 30-day token totals follow the spend windows and exclude duplicates")
+    func periodTokens() throws {
+        let now = date(2026, 1, 14, 12)
+        let records = [
+            try record(
+                timestamp: date(2026, 1, 14, 9),
+                application: "cursor",
+                input: 100,
+                output: 10,
+                cost: decimal("1"),
+                costType: .providerReported,
+                status: .matched
+            ),
+            try record(
+                timestamp: date(2026, 1, 14, 9),
+                application: "cursor",
+                input: 999,
+                output: 99,
+                cost: decimal("1"),
+                costType: .providerReported,
+                status: .confirmedDuplicate
+            ),
+            try record(
+                timestamp: date(2026, 1, 12, 9),
+                application: "cursor",
+                input: 200,
+                output: 20,
+                cost: decimal("2"),
+                costType: .providerReported,
+                status: .matched
+            ),
+            try record(
+                timestamp: date(2026, 1, 2, 9),
+                application: "cursor",
+                input: 400,
+                output: 40,
+                costType: .unknown,
+                status: .matched
+            ),
+            try record(
+                timestamp: date(2025, 12, 15, 9),
+                application: "cursor",
+                input: 800,
+                output: 80,
+                cost: decimal("8"),
+                costType: .providerReported,
+                status: .matched
+            ),
+        ]
+
+        let overview = try OverviewViewModel(
+            records: records,
+            integrations: [],
+            calendar: calendar,
+            now: now
+        )
+
+        #expect(overview.todayTokens == TokenTotals(inputTokens: 100, outputTokens: 10))
+        #expect(overview.weekTokens == TokenTotals(inputTokens: 300, outputTokens: 30))
+        #expect(overview.monthTokens == TokenTotals(inputTokens: 700, outputTokens: 70))
+        #expect(overview.last30DaysTokens == TokenTotals(inputTokens: 700, outputTokens: 70))
+        #expect(overview.todaySpend == decimal("1"))
+        #expect(overview.weekSpend == decimal("3"))
+        #expect(overview.monthSpend == decimal("3"))
+    }
+
     @Test("Daily usage has one bucket per day for the last 30 days")
     func dailyBuckets() throws {
         let now = date(2026, 1, 14, 12)

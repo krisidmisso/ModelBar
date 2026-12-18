@@ -33,19 +33,12 @@ nonisolated enum MenuBarLabelFormatter {
         return compactString(rounded) + units[unitIndex].suffix
     }
 
+    /// Always pairs known spend with total input-plus-output tokens.
     static func label(
         summary: UsageSummary,
-        displayMode: MenuBarDisplayMode,
         locale: Locale = .current
     ) -> String {
-        switch displayMode {
-        case .cost:
-            return cost(summary.knownCostUSD, locale: locale)
-        case .tokens:
-            return tokens(summary.displayedTokenCount)
-        case .both:
-            return "\(cost(summary.knownCostUSD, locale: locale)) · \(tokens(summary.displayedTokenCount))"
-        }
+        "\(cost(summary.knownCostUSD, locale: locale)) | \(tokens(summary.displayedTokenCount))"
     }
 
     private static func roundedTenths(_ value: Double) -> Double {

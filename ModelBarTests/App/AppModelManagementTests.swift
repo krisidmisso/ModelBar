@@ -135,7 +135,6 @@ struct AppModelManagementTests {
         await model.start()
 
         let updated = AppSettings(
-            menuBarDisplayMode: .both,
             automaticDiscoveryEnabled: false,
             refreshInterval: .oneHour,
             appearance: .dark,

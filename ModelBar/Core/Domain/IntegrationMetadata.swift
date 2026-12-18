@@ -10,6 +10,13 @@ nonisolated struct IntegrationMetadata: Codable, Hashable, Sendable {
     let limitations: [String]
     let requiredPermissions: [String]
     let documentationURL: URL?
+    /// Location of the data source the integration reads, when known. Never a
+    /// secret; used by detail diagnostics to show where usage comes from.
+    let sourceLocation: String?
+    /// Version reported by the data source, when available.
+    let sourceVersion: String?
+    /// When usage was last synchronized successfully, when known.
+    let lastSuccessfulSyncAt: Date?
 
     init(
         vendor: String? = nil,
@@ -17,7 +24,10 @@ nonisolated struct IntegrationMetadata: Codable, Hashable, Sendable {
         dataSources: [String] = [],
         limitations: [String] = [],
         requiredPermissions: [String] = [],
-        documentationURL: URL? = nil
+        documentationURL: URL? = nil,
+        sourceLocation: String? = nil,
+        sourceVersion: String? = nil,
+        lastSuccessfulSyncAt: Date? = nil
     ) {
         self.vendor = vendor
         self.summary = summary
@@ -25,5 +35,8 @@ nonisolated struct IntegrationMetadata: Codable, Hashable, Sendable {
         self.limitations = limitations
         self.requiredPermissions = requiredPermissions
         self.documentationURL = documentationURL
+        self.sourceLocation = sourceLocation
+        self.sourceVersion = sourceVersion
+        self.lastSuccessfulSyncAt = lastSuccessfulSyncAt
     }
 }

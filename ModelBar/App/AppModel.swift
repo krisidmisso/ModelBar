@@ -30,13 +30,15 @@ final class AppModel {
     private(set) var lastRefreshDate: Date?
     private(set) var lastError: String?
     private(set) var hasStarted = false
+    private(set) var scanningIntegrationIDs: Set<String> = []
+    private(set) var scannedNotFoundIntegrationIDs: Set<String> = []
 
     var settings: AppSettings {
         settingsStore.settings
     }
 
     var menuBarLabel: String {
-        MenuBarLabelFormatter.label(summary: summary, displayMode: settings.menuBarDisplayMode)
+        MenuBarLabelFormatter.label(summary: summary)
     }
 
     init(
@@ -65,7 +67,7 @@ final class AppModel {
     /// Under UI testing the model uses a fresh temporary database and leaves
     /// automatic scheduling off so timers cannot disturb a test run.
     static func live(options: LaunchOptions = .parse()) -> AppModel {
-        let registry = MockIntegrationCatalog.defaultRegistry
+        let registry = options.isUITesting ? MockIntegrationCatalog.mockRegistry : MockIntegrationCatalog.productionRegistry
         let credentialStore: any CredentialStore = options.isUITesting
             ? InMemoryCredentialStore()
             : KeychainCredentialStore()
@@ -137,14 +139,109 @@ final class AppModel {
 
         do {
             let report = await DiscoveryCoordinator(registry: registry, credentialStore: credentialStore).discoverAll()
+            let existingIntegrations = try await integrationRepository.integrations()
+            let existingByID = Dictionary(uniqueKeysWithValues: existingIntegrations.map { ($0.id, $0) })
+            if !report.integrations.isEmpty {
+                let reportedIDs = Set(report.integrations.map(\.id))
+                for existing in existingIntegrations where !reportedIDs.contains(existing.id) {
+                    try await integrationRepository.delete(id: existing.id)
+                }
+            }
             for integration in report.integrations {
-                try await integrationRepository.save(integration)
+                try await integrationRepository.save(
+                    Self.preservingDiagnostics(of: integration, from: existingByID[integration.id])
+                )
             }
             integrations = try await integrationRepository.integrations()
             budgets = try await budgetRepository.budgets()
+
+            // Absent or unsupported integrations already surface their
+            // persisted status/limitation; syncing them would manufacture a
+            // perpetual error banner for a tool the user doesn't use.
+            let unsyncableIDs = Set(
+                integrations
+                    .filter { $0.status == .notDetected || $0.status == .unsupported }
+                    .map(\.id)
+            )
+            let syncRegistry = (try? IntegrationRegistry(
+                adapters: registry.adapters.filter { !unsyncableIDs.contains($0.id) }
+            )) ?? registry
+            let syncResult = await UsageSyncService(registry: syncRegistry, repository: usageRepository)
+                .sync(from: .distantPast, to: .distantFuture)
+
+            let syncedAt = Date()
+            var resaveError: String?
+            for outcome in syncResult.outcomes {
+                guard let saved = integrations.first(where: { $0.id == outcome.integrationID }) else { continue }
+                let newLimitations = saved.metadata.limitations + outcome.issueSummaries.filter {
+                    !saved.metadata.limitations.contains($0)
+                }
+                guard outcome.connectionState != saved.connectionState
+                    || newLimitations != saved.metadata.limitations
+                    || saved.metadata.lastSuccessfulSyncAt != syncedAt else { continue }
+                let metadata = IntegrationMetadata(
+                    vendor: saved.metadata.vendor,
+                    summary: saved.metadata.summary,
+                    dataSources: saved.metadata.dataSources,
+                    limitations: newLimitations,
+                    requiredPermissions: saved.metadata.requiredPermissions,
+                    documentationURL: saved.metadata.documentationURL,
+                    sourceLocation: saved.metadata.sourceLocation,
+                    sourceVersion: saved.metadata.sourceVersion,
+                    lastSuccessfulSyncAt: syncedAt
+                )
+                do {
+                    try await integrationRepository.save(
+                        Integration(
+                            id: saved.id,
+                            displayName: saved.displayName,
+                            category: saved.category,
+                            subcategory: saved.subcategory,
+                            status: saved.status,
+                            connectionState: outcome.connectionState,
+                            metadata: metadata,
+                            capabilities: saved.capabilities,
+                            lastDiscoveredAt: saved.lastDiscoveredAt,
+                            lastErrorMessage: saved.lastErrorMessage
+                        )
+                    )
+                } catch {
+                    resaveError = resaveError ?? "Could not save integration updates: \(error.localizedDescription)"
+                }
+            }
+            for failure in syncResult.failures {
+                guard let saved = integrations.first(where: { $0.id == failure.integrationID }) else { continue }
+                guard failure.connectionState != saved.connectionState
+                    || failure.message != saved.lastErrorMessage else { continue }
+                do {
+                    try await integrationRepository.save(
+                        Integration(
+                            id: saved.id,
+                            displayName: saved.displayName,
+                            category: saved.category,
+                            subcategory: saved.subcategory,
+                            status: saved.status,
+                            connectionState: failure.connectionState,
+                            metadata: saved.metadata,
+                            capabilities: saved.capabilities,
+                            lastDiscoveredAt: saved.lastDiscoveredAt,
+                            lastErrorMessage: failure.message
+                        )
+                    )
+                } catch {
+                    resaveError = resaveError ?? "Could not save integration updates: \(error.localizedDescription)"
+                }
+            }
+            do {
+                integrations = try await integrationRepository.integrations()
+            } catch {
+                resaveError = resaveError ?? "Could not save integration updates: \(error.localizedDescription)"
+            }
+            pruneScanFeedback()
+
             try await reloadUsage()
             lastRefreshDate = Date()
-            lastError = nil
+            lastError = syncResult.failures.first.map { "Could not sync usage: \($0.message)" } ?? resaveError
         } catch {
             lastError = "Could not load integrations: \(error.localizedDescription)"
         }
@@ -182,13 +279,70 @@ final class AppModel {
         }
     }
 
+    // MARK: - Integration setup and scanning
+
+    /// The credential an integration needs, or nil when discovery is automatic.
+    /// Derived from the registered adapter so no secrets or catalog copies are
+    /// persisted alongside runtime integration state.
+    func credentialRequirement(for integrationID: String) -> CredentialRequirement? {
+        registry.adapter(withID: integrationID)?.credentialRequirement
+    }
+
+    func scanState(for integrationID: String) -> IntegrationScanState {
+        if scanningIntegrationIDs.contains(integrationID) {
+            return .scanning
+        }
+        if scannedNotFoundIntegrationIDs.contains(integrationID) {
+            return .notFound
+        }
+        return .idle
+    }
+
+    /// Runs discovery and synchronization for a user-requested scan. The clicked
+    /// integration shows a scanning state until discovery finishes; automatic
+    /// integrations that are still absent then offer another scan.
+    func scanIntegration(id: String) async {
+        guard registry.adapter(withID: id) != nil else { return }
+        guard !isRefreshing, !scanningIntegrationIDs.contains(id) else { return }
+
+        scanningIntegrationIDs.insert(id)
+        scannedNotFoundIntegrationIDs.remove(id)
+        defer { scanningIntegrationIDs.remove(id) }
+
+        await refresh()
+
+        guard let integration = integrations.first(where: { $0.id == id }) else { return }
+        let presentation = IntegrationPresentation(
+            integration: integration,
+            credentialRequirement: credentialRequirement(for: id)
+        )
+        if presentation.state == .available {
+            scannedNotFoundIntegrationIDs.insert(id)
+        }
+    }
+
+    private func pruneScanFeedback() {
+        for id in Array(scannedNotFoundIntegrationIDs) {
+            let presentation = integrations.first(where: { $0.id == id }).map {
+                IntegrationPresentation(
+                    integration: $0,
+                    credentialRequirement: credentialRequirement(for: id)
+                )
+            }
+            if presentation?.state != .available {
+                scannedNotFoundIntegrationIDs.remove(id)
+            }
+        }
+    }
+
     // MARK: - Credentials
 
     func saveCredential(_ value: String, for integrationID: String, kind: String = "apiKey") async {
         do {
             try await credentialStore.storeCredential(value, integrationID: integrationID, kind: kind)
+            // refresh() owns lastError (including errors it just produced);
+            // clearing it here would mask a sync/discovery failure.
             await refresh()
-            lastError = nil
         } catch {
             lastError = "Could not save credential: \(error.localizedDescription)"
         }
@@ -197,8 +351,9 @@ final class AppModel {
     func deleteCredential(for integrationID: String, kind: String = "apiKey") async {
         do {
             try await credentialStore.deleteCredential(integrationID: integrationID, kind: kind)
+            // refresh() owns lastError (including errors it just produced);
+            // clearing it here would mask a sync/discovery failure.
             await refresh()
-            lastError = nil
         } catch {
             lastError = "Could not delete credential: \(error.localizedDescription)"
         }
@@ -248,7 +403,48 @@ final class AppModel {
 
     private func reloadUsage() async throws {
         let records = try await usageRepository.allRecords()
-        usageRecords = records
-        summary = try UsageAggregationService().summarize(records)
+        if integrations.isEmpty {
+            usageRecords = records
+        } else {
+            // Only surface usage for integrations in the active catalog. This
+            // hides legacy rows left behind by removed mock providers/apps
+            // without deleting the underlying records.
+            let trackedIDs = Set(integrations.map(\.id))
+            usageRecords = records.filter { trackedIDs.contains($0.integrationID) }
+        }
+        summary = try UsageAggregationService().summarize(usageRecords)
+    }
+
+    /// Discovery rebuilds an integration from adapter metadata, so it carries
+    /// no prior sync history. Preserve source diagnostics and the last
+    /// successful sync time from the previously persisted row.
+    private static func preservingDiagnostics(
+        of integration: Integration,
+        from existing: Integration?
+    ) -> Integration {
+        guard let existing else { return integration }
+        let metadata = IntegrationMetadata(
+            vendor: integration.metadata.vendor,
+            summary: integration.metadata.summary,
+            dataSources: integration.metadata.dataSources,
+            limitations: integration.metadata.limitations,
+            requiredPermissions: integration.metadata.requiredPermissions,
+            documentationURL: integration.metadata.documentationURL,
+            sourceLocation: integration.metadata.sourceLocation ?? existing.metadata.sourceLocation,
+            sourceVersion: integration.metadata.sourceVersion ?? existing.metadata.sourceVersion,
+            lastSuccessfulSyncAt: existing.metadata.lastSuccessfulSyncAt
+        )
+        return Integration(
+            id: integration.id,
+            displayName: integration.displayName,
+            category: integration.category,
+            subcategory: integration.subcategory,
+            status: integration.status,
+            connectionState: integration.connectionState,
+            metadata: metadata,
+            capabilities: integration.capabilities,
+            lastDiscoveredAt: integration.lastDiscoveredAt,
+            lastErrorMessage: integration.lastErrorMessage
+        )
     }
 }

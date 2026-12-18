@@ -57,4 +57,37 @@ struct IntegrationTests {
 
         #expect(decoded == integration)
     }
+
+    @Test("Metadata diagnostics round-trip through Codable")
+    func diagnosticsRoundTrip() throws {
+        let metadata = IntegrationMetadata(
+            summary: "OpenCode source",
+            sourceLocation: "/tmp/opencode.db",
+            sourceVersion: "2.5.1",
+            lastSuccessfulSyncAt: Date(timeIntervalSince1970: 1_700_000_000)
+        )
+
+        let data = try JSONEncoder().encode(metadata)
+        let decoded = try JSONDecoder().decode(IntegrationMetadata.self, from: data)
+
+        #expect(decoded == metadata)
+        #expect(decoded.sourceLocation == "/tmp/opencode.db")
+        #expect(decoded.sourceVersion == "2.5.1")
+        #expect(decoded.lastSuccessfulSyncAt == Date(timeIntervalSince1970: 1_700_000_000))
+    }
+
+    @Test("Legacy metadata JSON without diagnostics still decodes")
+    func legacyMetadataDecodes() throws {
+        let legacy = #"{"summary":"Legacy","dataSources":[],"limitations":[],"requiredPermissions":[]}"#
+
+        let decoded = try JSONDecoder().decode(
+            IntegrationMetadata.self,
+            from: Data(legacy.utf8)
+        )
+
+        #expect(decoded.summary == "Legacy")
+        #expect(decoded.sourceLocation == nil)
+        #expect(decoded.sourceVersion == nil)
+        #expect(decoded.lastSuccessfulSyncAt == nil)
+    }
 }

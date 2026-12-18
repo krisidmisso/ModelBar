@@ -31,18 +31,11 @@ nonisolated enum AccessibilityID {
         "integration.\(integrationID).status"
     }
 
+    static func integrationAction(_ integrationID: String) -> String {
+        "integration.\(integrationID).action"
+    }
+
     static func costBadge(_ costType: CostType) -> String {
         "cost.\(costType.rawValue)"
-    }
-}
-
-extension IntegrationCategory {
-    /// The dashboard section that lists this category.
-    var dashboardSection: DashboardSection {
-        switch self {
-        case .provider: .providers
-        case .application: .applications
-        case .agent: .agents
-        }
     }
 }

@@ -89,13 +89,16 @@ struct LaunchOptionsTests {
 
     @Test("A UI-testing launch exposes a temporary database URL")
     func temporaryDatabaseURL() throws {
-        let url = try LaunchOptions(mode: .uiTesting).temporaryDatabaseURL()
+        let base = temporaryBaseDirectory()
+        defer { try? FileManager.default.removeItem(at: base) }
+
+        let url = try LaunchOptions(mode: .uiTesting).temporaryDatabaseURL(in: base)
 
         #expect(url != nil)
         if let url {
-            defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
             #expect(url.lastPathComponent == DatabaseLocation.fileName)
             #expect(url.path.contains(LaunchOptions.uiTestingDatabaseDirectoryName))
+            #expect(url.path.hasPrefix(base.path))
         }
     }
 

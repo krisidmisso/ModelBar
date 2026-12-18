@@ -23,7 +23,6 @@ struct SettingsRepositoryTests {
         let repository = SettingsRepository(database: try await testDatabase.open())
 
         let settings = AppSettings(
-            menuBarDisplayMode: .tokens,
             automaticDiscoveryEnabled: false,
             refreshInterval: .thirtyMinutes,
             appearance: .light,
@@ -41,11 +40,11 @@ struct SettingsRepositoryTests {
         defer { testDatabase.destroy() }
         let repository = SettingsRepository(database: try await testDatabase.open())
 
-        try await repository.save(AppSettings(menuBarDisplayMode: .cost))
-        try await repository.save(AppSettings(menuBarDisplayMode: .both, appearance: .dark))
+        try await repository.save(AppSettings(automaticDiscoveryEnabled: true))
+        try await repository.save(AppSettings(automaticDiscoveryEnabled: false, appearance: .dark))
 
         let loaded = try await repository.load()
-        #expect(loaded.menuBarDisplayMode == .both)
+        #expect(!loaded.automaticDiscoveryEnabled)
         #expect(loaded.appearance == .dark)
     }
 }

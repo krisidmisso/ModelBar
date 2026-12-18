@@ -9,12 +9,8 @@ struct DashboardDetailView: View {
             switch section {
             case .overview:
                 OverviewView()
-            case .providers:
-                ProvidersView()
-            case .applications:
-                ApplicationsView()
-            case .agents:
-                AgentsView()
+            case .integrations:
+                IntegrationsView()
             case .history:
                 HistoryView()
             case .budgets:

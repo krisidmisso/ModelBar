@@ -1,16 +1,26 @@
 import SwiftUI
 
-/// Compact colored badge for an integration's status.
+/// Compact badge for an integration's user-facing state.
+struct IntegrationBadge: View {
+    let text: String
+    let tone: IntegrationBadgeTone
+
+    var body: some View {
+        Text(text)
+            .font(.caption2.weight(.medium))
+            .padding(.horizontal, 8)
+            .padding(.vertical, 3)
+            .foregroundStyle(tone.tint)
+            .background(tone.tint.opacity(0.14), in: Capsule())
+    }
+}
+
+/// Compact colored badge for an integration's technical status.
 struct IntegrationStatusBadge: View {
     let status: IntegrationStatus
 
     var body: some View {
-        Text(status.displayName)
-            .font(.caption2.weight(.medium))
-            .padding(.horizontal, 8)
-            .padding(.vertical, 3)
-            .foregroundStyle(status.tint)
-            .background(status.tint.opacity(0.14), in: Capsule())
+        IntegrationBadge(text: status.displayName, tone: status.badgeTone)
             .accessibilityLabel("Status: \(status.displayName)")
     }
 }
@@ -46,12 +56,24 @@ struct CapabilityBadges: View {
     }
 }
 
+extension IntegrationBadgeTone {
+    var tint: Color {
+        switch self {
+        case .blue: .blue
+        case .orange: .orange
+        case .yellow: .yellow
+        case .red: .red
+        case .neutral: .secondary
+        }
+    }
+}
+
 extension IntegrationStatus {
     var displayName: String {
         switch self {
         case .notDetected: "Not detected"
         case .detected: "Detected"
-        case .supported: "Supported"
+        case .supported: "Detected"
         case .partiallySupported: "Partial"
         case .needsPermission: "Needs permission"
         case .unsupported: "Unsupported"
@@ -59,14 +81,12 @@ extension IntegrationStatus {
         }
     }
 
-    var tint: Color {
+    var badgeTone: IntegrationBadgeTone {
         switch self {
-        case .supported: .green
+        case .supported, .detected: .blue
         case .partiallySupported: .orange
         case .needsPermission: .yellow
-        case .detected: .blue
-        case .notDetected: .secondary
-        case .unsupported: .secondary
+        case .notDetected, .unsupported: .neutral
         case .error: .red
         }
     }

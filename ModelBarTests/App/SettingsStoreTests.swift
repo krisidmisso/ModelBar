@@ -18,14 +18,12 @@ struct SettingsStoreTests {
         #expect(store.settings == AppSettings())
 
         var updated = store.settings
-        updated.menuBarDisplayMode = .both
         updated.appearance = .dark
         try await store.save(updated)
         #expect(store.settings == updated)
 
         let reloaded = SettingsStore(repository: SettingsRepository(database: database))
         try await reloaded.load()
-        #expect(reloaded.settings.menuBarDisplayMode == .both)
         #expect(reloaded.settings.appearance == .dark)
     }
 }

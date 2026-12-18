@@ -64,6 +64,21 @@ nonisolated struct DiscoveryCoordinator: Sendable {
         do {
             let result = try await adapter.discover()
             let connection = await connectionState(for: adapter)
+            var mergedLimitations: [String] = []
+            for limitation in adapter.metadata.limitations + result.limitations
+            where !mergedLimitations.contains(limitation) {
+                mergedLimitations.append(limitation)
+            }
+            let metadata = IntegrationMetadata(
+                vendor: adapter.metadata.vendor,
+                summary: adapter.metadata.summary,
+                dataSources: adapter.metadata.dataSources,
+                limitations: mergedLimitations,
+                requiredPermissions: adapter.metadata.requiredPermissions,
+                documentationURL: adapter.metadata.documentationURL,
+                sourceLocation: result.sourceLocation ?? Self.usageSourcePath(in: result.evidence),
+                sourceVersion: result.sourceVersion
+            )
             return .success(
                 Integration(
                     id: adapter.id,
@@ -72,7 +87,7 @@ nonisolated struct DiscoveryCoordinator: Sendable {
                     subcategory: adapter.subcategory,
                     status: result.status,
                     connectionState: connection,
-                    metadata: adapter.metadata,
+                    metadata: metadata,
                     capabilities: result.capabilities,
                     lastDiscoveredAt: result.detectedAt
                 )
@@ -97,6 +112,15 @@ nonisolated struct DiscoveryCoordinator: Sendable {
                 DiscoveryFailure(integrationID: adapter.id, message: message)
             )
         }
+    }
+
+    private static func usageSourcePath(in evidence: [DiscoveryEvidence]) -> String? {
+        for item in evidence {
+            if case .usageSource(let path) = item {
+                return path
+            }
+        }
+        return nil
     }
 
     private func connectionState(for adapter: any UsageSourceAdapter) async -> IntegrationConnectionState {

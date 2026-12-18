@@ -29,43 +29,13 @@ struct MenuBarLabelFormatterTests {
         #expect(MenuBarLabelFormatter.tokens(count) == expected)
     }
 
-    @Test("Cost mode uses known spend")
-    func costMode() {
+    @Test("Always shows known spend and total tokens separated by a pipe")
+    func labelShowsCostAndTokens() {
         let summary = makeSummary(cost: Decimal(string: "1.23")!, input: 1_000, output: 500)
 
-        let label = MenuBarLabelFormatter.label(
-            summary: summary,
-            displayMode: .cost,
-            locale: enUS
-        )
+        let label = MenuBarLabelFormatter.label(summary: summary, locale: enUS)
 
-        #expect(label == "$1.23")
-    }
-
-    @Test("Token mode shows input plus output tokens")
-    func tokenMode() {
-        let summary = makeSummary(cost: Decimal(string: "1.23")!, input: 1_000, output: 500)
-
-        let label = MenuBarLabelFormatter.label(
-            summary: summary,
-            displayMode: .tokens,
-            locale: enUS
-        )
-
-        #expect(label == "1.5K")
-    }
-
-    @Test("Both mode joins cost and tokens")
-    func bothMode() {
-        let summary = makeSummary(cost: Decimal(string: "1.23")!, input: 1_000, output: 500)
-
-        let label = MenuBarLabelFormatter.label(
-            summary: summary,
-            displayMode: .both,
-            locale: enUS
-        )
-
-        #expect(label == "$1.23 · 1.5K")
+        #expect(label == "$1.23 | 1.5K")
     }
 
     private func makeSummary(
