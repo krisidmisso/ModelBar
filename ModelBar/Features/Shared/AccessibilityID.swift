@@ -35,14 +35,3 @@ nonisolated enum AccessibilityID {
         "cost.\(costType.rawValue)"
     }
 }
-
-extension IntegrationCategory {
-    /// The dashboard section that lists this category.
-    var dashboardSection: DashboardSection {
-        switch self {
-        case .provider: .providers
-        case .application: .applications
-        case .agent: .agents
-        }
-    }
-}

@@ -96,25 +96,22 @@ final class ModelBarUITests: XCTestCase {
             "Seeded usage should populate the overview summary"
         )
 
-        select("providers", in: app)
-        waitForSection("providers", in: app)
+        select("integrations", in: app)
+        waitForSection("integrations", in: app)
+        XCTAssertTrue(app.staticTexts["Providers"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["Applications"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["Agents"].waitForExistence(timeout: 10))
         XCTAssertTrue(
             element(ID.integrationRow("openai"), in: app).waitForExistence(timeout: 10),
-            "OpenAI should be listed as a provider"
+            "OpenAI should be listed"
         )
-
-        select("applications", in: app)
-        waitForSection("applications", in: app)
         XCTAssertTrue(
             element(ID.integrationRow("claude-code"), in: app).waitForExistence(timeout: 10),
-            "Claude Code should be listed as an application"
+            "Claude Code should be listed"
         )
-
-        select("agents", in: app)
-        waitForSection("agents", in: app)
         XCTAssertTrue(
             element(ID.integrationRow("hermes-agent"), in: app).waitForExistence(timeout: 10),
-            "Hermes Agent should be listed as an agent"
+            "Hermes Agent should be listed"
         )
 
         select("history", in: app)
@@ -159,7 +156,8 @@ final class ModelBarUITests: XCTestCase {
     func testIntegrationRowsShowStatusAndCapabilities() throws {
         let app = launch(["--ui-testing"])
 
-        select("providers", in: app)
+        select("integrations", in: app)
+        waitForSection("integrations", in: app)
         let openAIRow = element(ID.integrationRow("openai"), in: app)
         XCTAssertTrue(openAIRow.waitForExistence(timeout: 10))
 
