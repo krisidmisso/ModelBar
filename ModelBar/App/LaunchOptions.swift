@@ -62,7 +62,10 @@ nonisolated struct LaunchOptions: Equatable, Sendable {
     }
 
     /// The temporary database used by a UI-test launch, or `nil` otherwise.
-    func temporaryDatabaseURL(fileManager: FileManager = .default) throws -> URL? {
-        try databaseURL(in: fileManager.temporaryDirectory, fileManager: fileManager)
+    func temporaryDatabaseURL(
+        in baseDirectory: URL = FileManager.default.temporaryDirectory,
+        fileManager: FileManager = .default
+    ) throws -> URL? {
+        try databaseURL(in: baseDirectory, fileManager: fileManager)
     }
 }
