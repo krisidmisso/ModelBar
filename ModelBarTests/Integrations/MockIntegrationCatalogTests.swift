@@ -98,8 +98,14 @@ struct MockIntegrationCatalogTests {
         #expect(live.adapters.count == 4)
         #expect(openCodeAdapters.count == 1)
         #expect(openCodeAdapters.first is OpenCodeAdapter)
-        #expect(MockIntegrationCatalog.defaultRegistry.adapters.count == 4)
-        #expect(MockIntegrationCatalog.defaultRegistry.adapters.filter { $0.id == "opencode" }.count == 1)
+    }
+
+    @Test("Production registry contains only real integrations the app can detect or connect to")
+    func productionRegistryContainsOnlyRealIntegrations() {
+        let production = MockIntegrationCatalog.productionRegistry
+
+        #expect(production.adapters.map(\.id) == ["opencode"])
+        #expect(production.adapters.first is OpenCodeAdapter)
     }
 
     @Test("Mock registry contains no OpenCode adapter")

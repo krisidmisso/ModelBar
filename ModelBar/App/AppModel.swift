@@ -30,6 +30,8 @@ final class AppModel {
     private(set) var lastRefreshDate: Date?
     private(set) var lastError: String?
     private(set) var hasStarted = false
+    private(set) var scanningIntegrationIDs: Set<String> = []
+    private(set) var scannedNotFoundIntegrationIDs: Set<String> = []
 
     var settings: AppSettings {
         settingsStore.settings
@@ -65,7 +67,7 @@ final class AppModel {
     /// Under UI testing the model uses a fresh temporary database and leaves
     /// automatic scheduling off so timers cannot disturb a test run.
     static func live(options: LaunchOptions = .parse()) -> AppModel {
-        let registry = options.isUITesting ? MockIntegrationCatalog.mockRegistry : MockIntegrationCatalog.defaultRegistry
+        let registry = options.isUITesting ? MockIntegrationCatalog.mockRegistry : MockIntegrationCatalog.productionRegistry
         let credentialStore: any CredentialStore = options.isUITesting
             ? InMemoryCredentialStore()
             : KeychainCredentialStore()
@@ -235,6 +237,7 @@ final class AppModel {
             } catch {
                 resaveError = resaveError ?? "Could not save integration updates: \(error.localizedDescription)"
             }
+            pruneScanFeedback()
 
             try await reloadUsage()
             lastRefreshDate = Date()
@@ -273,6 +276,62 @@ final class AppModel {
             lastError = nil
         } catch {
             lastError = "Could not delete budget: \(error.localizedDescription)"
+        }
+    }
+
+    // MARK: - Integration setup and scanning
+
+    /// The credential an integration needs, or nil when discovery is automatic.
+    /// Derived from the registered adapter so no secrets or catalog copies are
+    /// persisted alongside runtime integration state.
+    func credentialRequirement(for integrationID: String) -> CredentialRequirement? {
+        registry.adapter(withID: integrationID)?.credentialRequirement
+    }
+
+    func scanState(for integrationID: String) -> IntegrationScanState {
+        if scanningIntegrationIDs.contains(integrationID) {
+            return .scanning
+        }
+        if scannedNotFoundIntegrationIDs.contains(integrationID) {
+            return .notFound
+        }
+        return .idle
+    }
+
+    /// Runs discovery and synchronization for a user-requested scan. The clicked
+    /// integration shows a scanning state until discovery finishes; automatic
+    /// integrations that are still absent then offer another scan.
+    func scanIntegration(id: String) async {
+        guard registry.adapter(withID: id) != nil else { return }
+        guard !isRefreshing, !scanningIntegrationIDs.contains(id) else { return }
+
+        scanningIntegrationIDs.insert(id)
+        scannedNotFoundIntegrationIDs.remove(id)
+        defer { scanningIntegrationIDs.remove(id) }
+
+        await refresh()
+
+        guard let integration = integrations.first(where: { $0.id == id }) else { return }
+        let presentation = IntegrationPresentation(
+            integration: integration,
+            credentialRequirement: credentialRequirement(for: id)
+        )
+        if presentation.state == .available {
+            scannedNotFoundIntegrationIDs.insert(id)
+        }
+    }
+
+    private func pruneScanFeedback() {
+        for id in Array(scannedNotFoundIntegrationIDs) {
+            let presentation = integrations.first(where: { $0.id == id }).map {
+                IntegrationPresentation(
+                    integration: $0,
+                    credentialRequirement: credentialRequirement(for: id)
+                )
+            }
+            if presentation?.state != .available {
+                scannedNotFoundIntegrationIDs.remove(id)
+            }
         }
     }
 

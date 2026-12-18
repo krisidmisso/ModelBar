@@ -20,6 +20,7 @@ final class ModelBarUITests: XCTestCase {
         static let settingsRefreshNow = "settings.refreshNow"
         static func integrationRow(_ id: String) -> String { "integration.\(id)" }
         static func integrationStatus(_ id: String) -> String { "integration.\(id).status" }
+        static func integrationAction(_ id: String) -> String { "integration.\(id).action" }
         static func costBadge(_ type: String) -> String { "cost.\(type)" }
     }
 
@@ -183,8 +184,8 @@ final class ModelBarUITests: XCTestCase {
         XCTAssertTrue(status.waitForExistence(timeout: 10))
         let statusLabel = status.label.isEmpty ? (status.value as? String ?? "") : status.label
         XCTAssertTrue(
-            statusLabel.contains("Supported"),
-            "Status badge should expose its status, got label=\(status.label) value=\(String(describing: status.value))"
+            statusLabel.contains("Detected"),
+            "Active integrations should be labelled detected, got label=\(status.label) value=\(String(describing: status.value))"
         )
 
         XCTAssertTrue(

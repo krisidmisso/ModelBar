@@ -4,6 +4,7 @@ struct IntegrationDetailView: View {
     let integrationID: String
 
     @Environment(AppModel.self) private var model
+    @State private var showingCredentialSheet = false
 
     var body: some View {
         Group {
@@ -51,6 +52,28 @@ struct IntegrationDetailView: View {
                 }
                 if let error = integration.lastErrorMessage, !error.isEmpty {
                     LabeledContent("Last error") { Text(error).foregroundStyle(.red) }
+                }
+            }
+
+            if let requirement = model.credentialRequirement(for: integration.id) {
+                Section("Connection") {
+                    if integration.connectionState == .connected {
+                        Button("Replace \(requirement.label)") {
+                            showingCredentialSheet = true
+                        }
+                        Button("Remove \(requirement.label)", role: .destructive) {
+                            Task {
+                                await model.deleteCredential(
+                                    for: integration.id,
+                                    kind: requirement.kind
+                                )
+                            }
+                        }
+                    } else {
+                        Button("Connect…") {
+                            showingCredentialSheet = true
+                        }
+                    }
                 }
             }
 
@@ -110,6 +133,11 @@ struct IntegrationDetailView: View {
                         Text(error).foregroundStyle(.red)
                     }
                 }
+            }
+        }
+        .sheet(isPresented: $showingCredentialSheet) {
+            if let requirement = model.credentialRequirement(for: integration.id) {
+                CredentialEditorSheet(integration: integration, requirement: requirement)
             }
         }
     }

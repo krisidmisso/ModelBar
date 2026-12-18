@@ -2,6 +2,7 @@ import SwiftUI
 
 struct IntegrationsView: View {
     @Environment(AppModel.self) private var model
+    @State private var connectionTarget: CredentialConnectionTarget?
 
     var body: some View {
         let items = IntegrationList(integrations: model.integrations).items(for: .application)
@@ -17,11 +18,7 @@ struct IntegrationsView: View {
                     List {
                         Section("Coding Agents") {
                             ForEach(items) { integration in
-                                NavigationLink(value: integration.id) {
-                                    IntegrationRow(integration: integration)
-                                }
-                                .accessibilityElement(children: .contain)
-                                .accessibilityIdentifier(AccessibilityID.integrationRow(integration.id))
+                                actionableRow(for: integration)
                             }
                         }
                     }
@@ -32,18 +29,65 @@ struct IntegrationsView: View {
                 IntegrationDetailView(integrationID: integrationID)
             }
         }
+        .sheet(item: $connectionTarget) { target in
+            CredentialEditorSheet(
+                integration: target.integration,
+                requirement: target.requirement
+            )
+        }
     }
+
+    @ViewBuilder
+    private func actionableRow(for integration: Integration) -> some View {
+        let presentation = presentation(for: integration)
+        Group {
+            switch presentation.action {
+            case .openDetails:
+                NavigationLink(value: integration.id) {
+                    IntegrationRow(integration: integration, presentation: presentation)
+                }
+            case .connect(let requirement):
+                Button {
+                    connectionTarget = CredentialConnectionTarget(
+                        integration: integration,
+                        requirement: requirement
+                    )
+                } label: {
+                    IntegrationRow(integration: integration, presentation: presentation)
+                }
+                .buttonStyle(.plain)
+            case .scan:
+                Button {
+                    Task { await model.scanIntegration(id: integration.id) }
+                } label: {
+                    IntegrationRow(integration: integration, presentation: presentation)
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier(AccessibilityID.integrationRow(integration.id))
+    }
+
+    private func presentation(for integration: Integration) -> IntegrationPresentation {
+        IntegrationPresentation(
+            integration: integration,
+            credentialRequirement: model.credentialRequirement(for: integration.id),
+            scanState: model.scanState(for: integration.id)
+        )
+    }
+}
+
+private struct CredentialConnectionTarget: Identifiable {
+    let integration: Integration
+    let requirement: CredentialRequirement
+
+    var id: String { integration.id }
 }
 
 private struct IntegrationRow: View {
     let integration: Integration
-    @Environment(AppModel.self) private var model
-    @State private var showingEditor = false
-    @State private var apiKey = ""
-
-    private var presentation: IntegrationPresentation {
-        IntegrationPresentation(integration: integration)
-    }
+    let presentation: IntegrationPresentation
 
     var body: some View {
         HStack(alignment: .top, spacing: 12) {
@@ -70,22 +114,19 @@ private struct IntegrationRow: View {
 
                 CapabilityBadges(capabilities: integration.capabilities)
 
-                if presentation.showsCredentialActions {
-                    credentialActions
-                } else if integration.connectionState == .needsAuthentication {
-                    Text("API key required to connect.")
+                if let supportingMessage = presentation.supportingMessage {
+                    Text(supportingMessage)
                         .font(.caption)
-                        .foregroundStyle(.orange)
+                        .foregroundStyle(.secondary)
                 }
             }
 
-            Spacer()
+            Spacer(minLength: 12)
 
-            IntegrationStatusBadge(status: integration.status)
-                .accessibilityIdentifier(AccessibilityID.integrationStatus(integration.id))
+            trailingContent
         }
         .padding(.vertical, 4)
-        .opacity(presentation.opacity)
+        .contentShape(Rectangle())
         .overlay(alignment: .leading) {
             if presentation.showsWarningTint {
                 RoundedRectangle(cornerRadius: 4)
@@ -94,93 +135,43 @@ private struct IntegrationRow: View {
                     .padding(.vertical, 2)
             }
         }
-        .sheet(isPresented: $showingEditor) {
-            credentialSheet
-        }
     }
 
     @ViewBuilder
-    private var credentialActions: some View {
-        HStack(spacing: 8) {
-            if integration.connectionState == .connected {
-                Button("Replace key") { showingEditor = true }
-                    .buttonStyle(.borderless)
-                Button("Remove key", role: .destructive) {
-                    Task { await model.deleteCredential(for: integration.id) }
-                }
-                .buttonStyle(.borderless)
-            } else {
-                Button("Set API key") { showingEditor = true }
-                    .buttonStyle(.bordered)
+    private var trailingContent: some View {
+        if presentation.state == .available, presentation.scanState == .scanning {
+            HStack(spacing: 4) {
+                ProgressView()
+                    .controlSize(.small)
+                Text("Checking…")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.secondary)
             }
-        }
-        .font(.caption)
-        .padding(.top, 2)
-    }
-
-    private var credentialSheet: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("Connect \(integration.displayName)")
-                .font(.headline)
-            SecureField("API key", text: $apiKey)
-                .textFieldStyle(.roundedBorder)
-            Text("Stored locally in macOS Keychain. Never shown after saving.")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-            HStack {
-                Spacer()
-                Button("Cancel") { showingEditor = false; apiKey = "" }
-                Button("Save") {
-                    let value = apiKey
-                    apiKey = ""
-                    showingEditor = false
-                    Task { await model.saveCredential(value, for: integration.id) }
-                }
-                .disabled(apiKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            .accessibilityElement(children: .combine)
+            .accessibilityLabel("Checking")
+            .accessibilityIdentifier(AccessibilityID.integrationAction(integration.id))
+        } else if let badge = presentation.badge {
+            IntegrationBadge(text: badge.text, tone: badge.tone)
+                .accessibilityLabel("Status: \(badge.text)")
+                .accessibilityIdentifier(AccessibilityID.integrationStatus(integration.id))
+        } else if let actionTitle = presentation.actionTitle {
+            HStack(spacing: 4) {
+                Text(actionTitle)
+                Image(systemName: actionIcon)
             }
-        }
-        .padding(20)
-        .frame(width: 420)
-    }
-}
-
-nonisolated struct IntegrationPresentation: Sendable {
-    let integration: Integration
-
-    var isWarning: Bool {
-        integration.status == .error
-            || integration.status == .needsPermission
-            || integration.connectionState == .error
-            || integration.connectionState == .needsAuthentication
-    }
-
-    var isActive: Bool {
-        if integration.connectionState == .connected || integration.connectionState == .simulated {
-            return true
-        }
-        switch integration.status {
-        case .detected, .supported, .partiallySupported:
-            // "detected on system" / working supported integration => active.
-            // Unsupported/notDetected are grey.
-            return integration.status != .notDetected
-        case .notDetected, .unsupported, .needsPermission, .error:
-            return false
+            .font(.caption.weight(.semibold))
+            .foregroundStyle(.tint)
+            .accessibilityElement(children: .combine)
+            .accessibilityLabel(actionTitle)
+            .accessibilityIdentifier(AccessibilityID.integrationAction(integration.id))
         }
     }
 
-    var opacity: Double {
-        if isWarning { return 1.0 }
-        return isActive ? 1.0 : 0.45
-    }
-
-    var showsWarningTint: Bool { isWarning }
-
-    var showsCredentialActions: Bool {
-        switch integration.connectionState {
-        case .connected, .needsAuthentication, .error:
-            true
-        case .notConnected, .simulated:
-            false
+    private var actionIcon: String {
+        switch presentation.action {
+        case .connect: "key.fill"
+        case .scan: "arrow.clockwise"
+        case .openDetails: "chevron.right"
         }
     }
 }

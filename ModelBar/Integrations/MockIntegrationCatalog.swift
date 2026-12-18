@@ -37,9 +37,10 @@ nonisolated enum MockIntegrationCatalog {
         return try IntegrationRegistry(adapters: liveAdapters)
     }
 
-    /// Default registry for the live app. The catalog is curated with unique
-    /// identifiers, so a duplicate is a programmer error caught by tests.
-    static var defaultRegistry: IntegrationRegistry {
-        try! liveRegistry()
+    /// Production registry: only real adapters that can actually detect or
+    /// connect to an integration. Mock catalog entries never reach the app's
+    /// integration list.
+    static var productionRegistry: IntegrationRegistry {
+        try! IntegrationRegistry(adapters: [OpenCodeAdapter()])
     }
 }

@@ -31,6 +31,10 @@ nonisolated enum AccessibilityID {
         "integration.\(integrationID).status"
     }
 
+    static func integrationAction(_ integrationID: String) -> String {
+        "integration.\(integrationID).action"
+    }
+
     static func costBadge(_ costType: CostType) -> String {
         "cost.\(costType.rawValue)"
     }

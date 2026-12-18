@@ -3,6 +3,8 @@ import Testing
 
 @Suite("IntegrationPresentation")
 struct IntegrationPresentationTests {
+    private let apiKey = CredentialRequirement(kind: "apiKey", label: "API Key")
+
     private func makeIntegration(
         status: IntegrationStatus,
         connectionState: IntegrationConnectionState = .notConnected,
@@ -19,70 +21,107 @@ struct IntegrationPresentationTests {
         )
     }
 
-    @Test("Connected integrations are active and full opacity")
+    @Test("Connected integrations are active and open details")
     func connectedActive() {
-        let p = IntegrationPresentation(integration: makeIntegration(status: .notDetected, connectionState: .connected))
-        #expect(p.isActive)
-        #expect(p.opacity == 1.0)
-        #expect(!p.isWarning)
+        let presentation = IntegrationPresentation(
+            integration: makeIntegration(status: .supported, connectionState: .connected),
+            credentialRequirement: apiKey
+        )
+
+        #expect(presentation.state == .active)
+        #expect(presentation.action == .openDetails)
+        #expect(presentation.badge?.text == "Detected")
+        #expect(!presentation.isWarning)
     }
 
-    @Test("Detected/supported not connected is active")
+    @Test("Detected and supported local integrations are active")
     func detectedActive() {
-        let p = IntegrationPresentation(integration: makeIntegration(status: .supported, connectionState: .notConnected))
-        #expect(p.isActive)
-        #expect(p.opacity == 1.0)
-    }
-
-    @Test("Not detected is muted")
-    func notDetectedMuted() {
-        let p = IntegrationPresentation(integration: makeIntegration(status: .notDetected, connectionState: .notConnected))
-        #expect(!p.isActive)
-        #expect(p.opacity == 0.45)
-    }
-
-    @Test("Unsupported is muted")
-    func unsupportedMuted() {
-        let p = IntegrationPresentation(integration: makeIntegration(status: .unsupported, connectionState: .notConnected))
-        #expect(!p.isActive)
-        #expect(p.opacity == 0.45)
-    }
-
-    @Test("Error/needs attention shows warning tint")
-    func warning() {
-        let p = IntegrationPresentation(integration: makeIntegration(status: .error, connectionState: .notConnected))
-        #expect(p.isWarning)
-        #expect(p.showsWarningTint)
-        #expect(p.opacity == 1.0)
-    }
-
-    @Test("Needs authentication is warning")
-    func needsAuthWarning() {
-        let p = IntegrationPresentation(integration: makeIntegration(status: .supported, connectionState: .needsAuthentication))
-        #expect(p.isWarning)
-        #expect(p.opacity == 1.0)
-    }
-
-    @Test("Credential actions follow connection state, not category")
-    func credentialActionsFollowConnectionState() {
-        let connectedProvider = makeIntegration(
-            status: .supported, connectionState: .connected, category: .provider
+        let detected = IntegrationPresentation(
+            integration: makeIntegration(status: .detected, connectionState: .notConnected)
         )
-        #expect(IntegrationPresentation(integration: connectedProvider).showsCredentialActions)
-
-        let needsKeyApp = makeIntegration(
-            status: .needsPermission, connectionState: .needsAuthentication, category: .application
+        let supported = IntegrationPresentation(
+            integration: makeIntegration(status: .supported, connectionState: .simulated)
         )
-        #expect(IntegrationPresentation(integration: needsKeyApp).showsCredentialActions)
 
-        let idleProvider = makeIntegration(
-            status: .supported, connectionState: .notConnected, category: .provider
-        )
-        #expect(!IntegrationPresentation(integration: idleProvider).showsCredentialActions)
+        #expect(detected.state == .active)
+        #expect(supported.state == .active)
+        #expect(detected.badge?.text == "Detected")
+        #expect(supported.badge?.text == "Detected")
+    }
 
-        let simulatedApp = makeIntegration(
-            status: .supported, connectionState: .simulated, category: .application
+    @Test("A missing automatic integration is available to scan")
+    func notDetectedIsAvailable() {
+        let presentation = IntegrationPresentation(
+            integration: makeIntegration(status: .notDetected, connectionState: .notConnected)
         )
-        #expect(!IntegrationPresentation(integration: simulatedApp).showsCredentialActions)
+
+        #expect(presentation.state == .available)
+        #expect(presentation.action == .scan)
+        #expect(presentation.actionTitle == "Scan")
+        #expect(presentation.badge == nil)
+        #expect(presentation.supportingMessage == "Not found on this Mac. ModelBar checks automatically.")
+        #expect(!presentation.isWarning)
+    }
+
+    @Test("A completed empty scan offers another scan")
+    func notFoundScanIsAvailable() {
+        let presentation = IntegrationPresentation(
+            integration: makeIntegration(status: .notDetected, connectionState: .notConnected),
+            scanState: .notFound
+        )
+
+        #expect(presentation.state == .available)
+        #expect(presentation.action == .scan)
+        #expect(presentation.actionTitle == "Scan again")
+        #expect(presentation.supportingMessage == "Not found on this Mac. You can scan again anytime.")
+    }
+
+    @Test("Missing credentials make an API-key integration available to connect")
+    func missingCredentialIsAvailable() {
+        let presentation = IntegrationPresentation(
+            integration: makeIntegration(status: .supported, connectionState: .needsAuthentication),
+            credentialRequirement: apiKey
+        )
+
+        #expect(presentation.state == .available)
+        #expect(presentation.action == .connect(apiKey))
+        #expect(presentation.actionTitle == "Connect…")
+        #expect(presentation.badge == nil)
+        #expect(presentation.supportingMessage == "API Key required.")
+        #expect(!presentation.isWarning)
+    }
+
+    @Test("Needs authentication without a known credential requirement is attention")
+    func needsAuthWithoutRequirementIsAttention() {
+        let presentation = IntegrationPresentation(
+            integration: makeIntegration(status: .supported, connectionState: .needsAuthentication)
+        )
+
+        #expect(presentation.state == .attention)
+        #expect(presentation.action == .openDetails)
+        #expect(presentation.badge?.text == "Needs authentication")
+        #expect(presentation.isWarning)
+    }
+
+    @Test("Errors, permissions, and unsupported versions need attention")
+    func warningStates() {
+        let error = IntegrationPresentation(
+            integration: makeIntegration(status: .error, connectionState: .error)
+        )
+        let permission = IntegrationPresentation(
+            integration: makeIntegration(status: .needsPermission, connectionState: .notConnected)
+        )
+        let unsupported = IntegrationPresentation(
+            integration: makeIntegration(status: .unsupported, connectionState: .notConnected)
+        )
+
+        #expect(error.state == .attention)
+        #expect(error.badge?.text == "Error")
+        #expect(permission.state == .attention)
+        #expect(permission.badge?.text == "Needs permission")
+        #expect(unsupported.state == .attention)
+        #expect(unsupported.badge?.text == "Unsupported")
+        #expect(error.isWarning && permission.isWarning && unsupported.isWarning)
+        #expect(error.action == .openDetails)
     }
 }
