@@ -24,7 +24,15 @@ nonisolated struct OpenCodeSchema: Sendable, Equatable {
 }
 
 nonisolated struct OpenCodeSchemaInspector: Sendable {
-    static let supportedSchemaVersion = 64
+    /// Oldest schema whose required columns are read by the extractor. Newer
+    /// OpenCode migrations are accepted when every required table and column is
+    /// still present, because additive migrations do not change the query
+    /// contract. Any incompatible change fails the structural checks.
+    static let minimumSupportedSchemaVersion = 64
+
+    static func supportsSchemaVersion(_ version: Int) -> Bool {
+        version >= minimumSupportedSchemaVersion
+    }
 
     static let requiredColumns: [String: Set<String>] = [
         "session_v2": [
@@ -51,8 +59,11 @@ nonisolated struct OpenCodeSchemaInspector: Sendable {
         }
 
         var missingItems: [String] = []
-        if version != Self.supportedSchemaVersion {
-            missingItems.append("schemaVersion=\(version) (expected \(Self.supportedSchemaVersion))")
+        let versionSupported = Self.supportsSchemaVersion(version)
+        if !versionSupported {
+            missingItems.append(
+                "schemaVersion=\(version) (minimum supported \(Self.minimumSupportedSchemaVersion))"
+            )
         }
         for table in Self.requiredColumns.keys.sorted() where !tableNames.contains(table) {
             missingItems.append(table)
@@ -69,7 +80,7 @@ nonisolated struct OpenCodeSchemaInspector: Sendable {
             tableNames: tableNames,
             columnsByTable: columnsByTable,
             support: OpenCodeSchemaSupport(
-                versionSupported: version == Self.supportedSchemaVersion,
+                versionSupported: versionSupported,
                 tablesPresent: Self.requiredColumns.keys.allSatisfy { tableNames.contains($0) },
                 columnsPresent: Self.requiredColumns.allSatisfy { table, required in
                     guard let present = columnsByTable[table] else { return false }

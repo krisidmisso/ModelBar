@@ -71,13 +71,15 @@ nonisolated struct OpenCodeUsageExtractor: Sendable {
         } catch {
             throw OpenCodeExtractionError.schemaInspectionFailed(error.localizedDescription)
         }
-        let versionSupported = snapshot.sourceSchemaVersion == OpenCodeSchemaInspector.supportedSchemaVersion
+        let versionSupported = OpenCodeSchemaInspector.supportsSchemaVersion(
+            snapshot.sourceSchemaVersion
+        )
         let structureSupported = snapshotSchema.support.tablesPresent && snapshotSchema.support.columnsPresent
         guard versionSupported, structureSupported else {
             var missingItems = snapshotSchema.missingItems.filter { !$0.hasPrefix("schemaVersion=") }
             if !versionSupported {
                 missingItems.append(
-                    "schemaVersion=\(snapshot.sourceSchemaVersion) (expected \(OpenCodeSchemaInspector.supportedSchemaVersion))"
+                    "schemaVersion=\(snapshot.sourceSchemaVersion) (minimum supported \(OpenCodeSchemaInspector.minimumSupportedSchemaVersion))"
                 )
             }
             throw OpenCodeExtractionError.unsupportedSchema(

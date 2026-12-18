@@ -22,9 +22,9 @@ nonisolated final class OpenCodeWALFixture: @unchecked Sendable {
 
     private var handle: OpaquePointer?
 
-    init() throws {
+    init(schemaVersion: Int = 64) throws {
         let schema = try OpenCodeSchemaFixture()
-        let databasePath = try schema.makeDatabase()
+        let databasePath = try schema.makeDatabase(schemaVersion: schemaVersion)
         self.rootPath = schema.directory.path
         self.databasePath = databasePath
         self.walPath = databasePath + "-wal"
@@ -69,14 +69,17 @@ nonisolated final class OpenCodeWALFixture: @unchecked Sendable {
         if let handle { sqlite3_close(handle) }
     }
 
-    /// Applies a schema change (new column, which also bumps SQLite's
-    /// `schema_version` cookie) that lives only in the uncheckpointed WAL.
-    /// An immutable read of the main database cannot see it; a snapshot can.
+    /// Applies an incompatible schema change that lives only in the
+    /// uncheckpointed WAL. An immutable read of the main database cannot see
+    /// it; a snapshot can, and rejects it because a required column is gone.
     func alterSessionSchemaInWAL() throws {
         guard let handle else {
             throw OpenCodeFixtureError.message("WAL fixture connection is closed")
         }
-        try Self.exec("ALTER TABLE session_v2 ADD COLUMN future_col TEXT;", handle: handle)
+        try Self.exec(
+            "ALTER TABLE session_v2 RENAME COLUMN model TO model_renamed;",
+            handle: handle
+        )
     }
 
     /// Rewrites the session's model/cost in the uncheckpointed WAL to values the

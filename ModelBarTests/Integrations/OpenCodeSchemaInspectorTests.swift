@@ -140,6 +140,21 @@ struct OpenCodeSchemaInspectorTests {
         #expect(schema.columnsByTable["session_v2"]?.contains("TOP-SECRET-NEVER-READ") != true)
     }
 
+    @Test("A newer schema with all required tables and columns is supported")
+    func newerAdditiveSchemaIsSupported() throws {
+        let fixture = try OpenCodeSchemaFixture()
+        let path = try fixture.makeDatabase(schemaVersion: 73)
+
+        let schema = try OpenCodeSchemaInspector().inspect(databasePath: path)
+
+        #expect(schema.schemaVersion == 73)
+        #expect(schema.isSupported)
+        #expect(schema.support.versionSupported)
+        #expect(schema.support.tablesPresent)
+        #expect(schema.support.columnsPresent)
+        #expect(schema.missingItems.isEmpty)
+    }
+
     @Test("A missing required table produces an explicit unsupported diagnostic")
     func missingTable() throws {
         let fixture = try OpenCodeSchemaFixture()

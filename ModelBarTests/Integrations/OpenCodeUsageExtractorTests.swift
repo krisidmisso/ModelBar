@@ -51,6 +51,20 @@ struct OpenCodeUsageExtractorTests {
         #expect(try fixture.shmMetadata() == shmBefore)
     }
 
+    @Test("Extracts a newer additive schema when all required columns are present")
+    func extractsNewerAdditiveSchema() async throws {
+        let fixture = try OpenCodeWALFixture(schemaVersion: 73)
+
+        let extracted = try await extractor(
+            databasePath: fixture.databasePath,
+            version: "2.6.4"
+        ).extract()
+
+        let record = try #require(extracted.records.first)
+        #expect(record.sourceRecordID == "wal-session")
+        #expect(record.integrationID == "opencode")
+    }
+
     @Test("Repeated extraction yields the same source record IDs")
     func repeatedExtractionIsStable() async throws {
         let fixture = try OpenCodeWALFixture()
@@ -84,7 +98,7 @@ struct OpenCodeUsageExtractorTests {
             _ = try await extractor(databasePath: fixture.databasePath).extract()
             Issue.record("expected unsupported schema error for WAL-only schema change")
         } catch OpenCodeExtractionError.unsupportedSchema(let reason) {
-            #expect(reason.contains("schemaVersion="))
+            #expect(reason.contains("session_v2.model"))
         }
     }
 
