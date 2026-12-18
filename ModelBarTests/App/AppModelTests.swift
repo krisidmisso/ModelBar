@@ -26,16 +26,16 @@ struct AppModelTests {
         let database = try await testDatabase.open()
 
         try await SettingsRepository(database: database).save(
-            AppSettings(menuBarDisplayMode: .tokens)
+            AppSettings(automaticDiscoveryEnabled: false)
         )
         try await IntegrationRepository(database: database).save(makeIntegration())
 
         let model = AppModel(database: database)
         await model.start()
 
-        #expect(model.settings.menuBarDisplayMode == .tokens)
+        #expect(!model.settings.automaticDiscoveryEnabled)
         #expect(model.integrations.map(\.id) == ["openai"])
-        #expect(model.menuBarLabel == "0")
+        #expect(model.menuBarLabel == "$0.00 | 0")
         #expect(model.lastError == nil)
     }
 
@@ -48,13 +48,13 @@ struct AppModelTests {
         let model = AppModel(database: database)
         await model.start()
 
-        await model.updateSettings(AppSettings(menuBarDisplayMode: .both))
+        await model.updateSettings(AppSettings(automaticDiscoveryEnabled: false))
 
-        #expect(model.settings.menuBarDisplayMode == .both)
-        #expect(model.menuBarLabel == "$0.00 · 0")
+        #expect(!model.settings.automaticDiscoveryEnabled)
+        #expect(model.menuBarLabel == "$0.00 | 0")
 
         let persisted = try await SettingsRepository(database: database).load()
-        #expect(persisted.menuBarDisplayMode == .both)
+        #expect(!persisted.automaticDiscoveryEnabled)
     }
 
     @Test("Refresh runs discovery and persists the discovered integrations")

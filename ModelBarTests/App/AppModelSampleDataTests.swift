@@ -37,7 +37,8 @@ struct AppModelSampleDataTests {
         #expect(!model.usageRecords.isEmpty)
         #expect(model.summary.recordCount > 0)
         #expect(model.summary.knownCostUSD > 0)
-        #expect(model.menuBarLabel != "0")
+        #expect(model.menuBarLabel.contains("|"))
+        #expect(model.menuBarLabel != "$0.00 | 0")
         #expect(model.lastError == nil)
     }
 

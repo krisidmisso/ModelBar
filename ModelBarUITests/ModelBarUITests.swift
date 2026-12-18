@@ -95,6 +95,18 @@ final class ModelBarUITests: XCTestCase {
             app.staticTexts["Last 30 Days"].waitForExistence(timeout: 10),
             "Seeded usage should populate the overview summary"
         )
+        XCTAssertTrue(
+            app.staticTexts["In"].firstMatch.waitForExistence(timeout: 10),
+            "Spending cards should show input tokens"
+        )
+        XCTAssertTrue(
+            app.staticTexts["Out"].firstMatch.waitForExistence(timeout: 10),
+            "Spending cards should show output tokens"
+        )
+        XCTAssertTrue(
+            app.staticTexts["|"].firstMatch.waitForExistence(timeout: 10),
+            "Spending cards should separate input and output tokens with a pipe"
+        )
 
         select("integrations", in: app)
         waitForSection("integrations", in: app)

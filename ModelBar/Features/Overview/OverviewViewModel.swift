@@ -1,5 +1,21 @@
 import Foundation
 
+/// Input and output token totals for a period.
+nonisolated struct TokenTotals: Hashable, Sendable {
+    let inputTokens: Int64
+    let outputTokens: Int64
+
+    init(inputTokens: Int64, outputTokens: Int64) {
+        self.inputTokens = inputTokens
+        self.outputTokens = outputTokens
+    }
+
+    init(summary: UsageSummary) {
+        self.inputTokens = summary.inputTokens
+        self.outputTokens = summary.outputTokens
+    }
+}
+
 /// Presentation data for the overview screen.
 ///
 /// Everything is derived from persisted usage records and the integration list;
@@ -27,6 +43,9 @@ nonisolated struct OverviewViewModel: Sendable {
     let todaySpend: Decimal
     let weekSpend: Decimal
     let monthSpend: Decimal
+    let todayTokens: TokenTotals
+    let weekTokens: TokenTotals
+    let monthTokens: TokenTotals
 
     let providerSpend: [Breakdown]
     let applicationUsage: [Breakdown]
@@ -54,24 +73,32 @@ nonisolated struct OverviewViewModel: Sendable {
         let aggregation = UsageAggregationService()
         summary = try aggregation.summarize(visible)
 
-        todaySpend = try aggregation.summarize(
+        let todaySummary = try aggregation.summarize(
             visible.filter { $0.timestamp >= todayStart && $0.timestamp < periodEnd }
-        ).knownCostUSD
+        )
+        todaySpend = todaySummary.knownCostUSD
+        todayTokens = TokenTotals(summary: todaySummary)
 
         if let week = calendar.dateInterval(of: .weekOfYear, for: now) {
-            weekSpend = try aggregation.summarize(
+            let weekSummary = try aggregation.summarize(
                 visible.filter { $0.timestamp >= week.start && $0.timestamp < week.end }
-            ).knownCostUSD
+            )
+            weekSpend = weekSummary.knownCostUSD
+            weekTokens = TokenTotals(summary: weekSummary)
         } else {
             weekSpend = 0
+            weekTokens = TokenTotals(inputTokens: 0, outputTokens: 0)
         }
 
         if let month = calendar.dateInterval(of: .month, for: now) {
-            monthSpend = try aggregation.summarize(
+            let monthSummary = try aggregation.summarize(
                 visible.filter { $0.timestamp >= month.start && $0.timestamp < month.end }
-            ).knownCostUSD
+            )
+            monthSpend = monthSummary.knownCostUSD
+            monthTokens = TokenTotals(summary: monthSummary)
         } else {
             monthSpend = 0
+            monthTokens = TokenTotals(inputTokens: 0, outputTokens: 0)
         }
 
         let list = IntegrationList(integrations: integrations)
@@ -80,6 +107,11 @@ nonisolated struct OverviewViewModel: Sendable {
         agentUsage = Self.breakdown(visible, key: \.agent, list: list)
         modelUsage = Self.breakdown(visible, key: \.model, list: list)
         dailyUsage = try Self.daily(visible, start: periodStart, days: 30, calendar: calendar)
+    }
+
+    /// Input and output tokens across the same 30-day window as `summary`.
+    var last30DaysTokens: TokenTotals {
+        TokenTotals(summary: summary)
     }
 
     private static func breakdown(

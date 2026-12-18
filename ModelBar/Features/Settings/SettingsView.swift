@@ -8,14 +8,7 @@ struct SettingsView: View {
 
     var body: some View {
         Form {
-            Section("Menu Bar") {
-                Picker("Display", selection: displayMode) {
-                    Text("Cost").tag(MenuBarDisplayMode.cost)
-                    Text("Tokens").tag(MenuBarDisplayMode.tokens)
-                    Text("Both").tag(MenuBarDisplayMode.both)
-                }
-                .pickerStyle(.segmented)
-
+            Section("Refresh") {
                 Picker("Refresh interval", selection: refreshInterval) {
                     ForEach(RefreshInterval.allCases, id: \.self) { interval in
                         Text(interval.displayName).tag(interval)
@@ -86,13 +79,6 @@ struct SettingsView: View {
         } message: {
             Text("Removes every usage record. Budgets and settings are kept, and deleted data will not be reseeded.")
         }
-    }
-
-    private var displayMode: Binding<MenuBarDisplayMode> {
-        Binding(
-            get: { model.settings.menuBarDisplayMode },
-            set: { value in updateSettings { $0.menuBarDisplayMode = value } }
-        )
     }
 
     private var refreshInterval: Binding<RefreshInterval> {

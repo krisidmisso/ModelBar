@@ -36,7 +36,7 @@ final class AppModel {
     }
 
     var menuBarLabel: String {
-        MenuBarLabelFormatter.label(summary: summary, displayMode: settings.menuBarDisplayMode)
+        MenuBarLabelFormatter.label(summary: summary)
     }
 
     init(

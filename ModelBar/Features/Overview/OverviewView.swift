@@ -50,24 +50,28 @@ struct OverviewView: View {
                     columns: [GridItem(.adaptive(minimum: 170), spacing: 16)],
                     spacing: 16
                 ) {
-                    SummaryCard(
+                    SpendingSummaryCard(
                         title: "Last 30 Days",
-                        value: MenuBarLabelFormatter.cost(overview.summary.knownCostUSD),
+                        cost: MenuBarLabelFormatter.cost(overview.summary.knownCostUSD),
+                        tokens: overview.last30DaysTokens,
                         systemImage: "calendar"
                     )
-                    SummaryCard(
+                    SpendingSummaryCard(
                         title: "Today",
-                        value: MenuBarLabelFormatter.cost(overview.todaySpend),
+                        cost: MenuBarLabelFormatter.cost(overview.todaySpend),
+                        tokens: overview.todayTokens,
                         systemImage: "sun.max"
                     )
-                    SummaryCard(
+                    SpendingSummaryCard(
                         title: "This Week",
-                        value: MenuBarLabelFormatter.cost(overview.weekSpend),
+                        cost: MenuBarLabelFormatter.cost(overview.weekSpend),
+                        tokens: overview.weekTokens,
                         systemImage: "calendar.badge.clock"
                     )
-                    SummaryCard(
+                    SpendingSummaryCard(
                         title: "This Month",
-                        value: MenuBarLabelFormatter.cost(overview.monthSpend),
+                        cost: MenuBarLabelFormatter.cost(overview.monthSpend),
+                        tokens: overview.monthTokens,
                         systemImage: "calendar.circle"
                     )
                 }
@@ -187,6 +191,50 @@ struct OverviewView: View {
             Text(title)
                 .font(.headline)
             content()
+        }
+    }
+}
+
+private struct SpendingSummaryCard: View {
+    let title: String
+    let cost: String
+    let tokens: TokenTotals
+    let systemImage: String
+
+    var body: some View {
+        VStack(spacing: 8) {
+            Label(title, systemImage: systemImage)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+
+            Text(cost)
+                .font(.title2.weight(.semibold))
+                .monospacedDigit()
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+
+            HStack(spacing: 8) {
+                tokenMetric(label: "In", count: tokens.inputTokens)
+                Text("|")
+                    .foregroundStyle(.tertiary)
+                tokenMetric(label: "Out", count: tokens.outputTokens)
+            }
+            .font(.caption)
+            .lineLimit(1)
+            .minimumScaleFactor(0.8)
+        }
+        .frame(maxWidth: .infinity, alignment: .center)
+        .padding(16)
+        .background(.quaternary.opacity(0.4), in: RoundedRectangle(cornerRadius: 12))
+    }
+
+    private func tokenMetric(label: String, count: Int64) -> some View {
+        HStack(spacing: 4) {
+            Text(label)
+                .foregroundStyle(.secondary)
+            Text(MenuBarLabelFormatter.tokens(count))
+                .fontWeight(.medium)
+                .monospacedDigit()
         }
     }
 }

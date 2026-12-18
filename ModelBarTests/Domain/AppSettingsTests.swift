@@ -9,7 +9,6 @@ struct AppSettingsTests {
     func defaults() {
         let settings = AppSettings()
 
-        #expect(settings.menuBarDisplayMode == .cost)
         #expect(settings.automaticDiscoveryEnabled)
         #expect(settings.refreshInterval == .fifteenMinutes)
         #expect(settings.appearance == .system)
@@ -19,7 +18,6 @@ struct AppSettingsTests {
     @Test("Round-trips through Codable")
     func codableRoundTrip() throws {
         let settings = AppSettings(
-            menuBarDisplayMode: .both,
             automaticDiscoveryEnabled: false,
             refreshInterval: .oneHour,
             appearance: .dark,
@@ -39,8 +37,15 @@ struct AppSettingsTests {
         #expect(RefreshInterval.oneHour.seconds == 3_600)
     }
 
-    @Test("Display modes cover cost, tokens, and both")
-    func displayModes() {
-        #expect(MenuBarDisplayMode.allCases == [.cost, .tokens, .both])
+    @Test("Decodes settings saved before the menu bar display mode was removed")
+    func decodesLegacySettings() throws {
+        let legacy = #"{"menuBarDisplayMode":"cost","automaticDiscoveryEnabled":false,"refreshInterval":3600,"appearance":"dark","currencyCode":"USD"}"#
+
+        let decoded = try JSONDecoder().decode(AppSettings.self, from: Data(legacy.utf8))
+
+        #expect(!decoded.automaticDiscoveryEnabled)
+        #expect(decoded.refreshInterval == .oneHour)
+        #expect(decoded.appearance == .dark)
+        #expect(decoded.currencyCode == "USD")
     }
 }
