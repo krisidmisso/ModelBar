@@ -32,30 +32,46 @@ nonisolated struct LocalIntegrationInstallation: Equatable, Sendable {
 nonisolated enum LocalUsageFileDiscovery {
 
     /// Recursively finds regular files with the given extension (case-insensitive),
-    /// sorted by standardized path.
+    /// sorted by standardized path. Symlinked roots, directories, and files are
+    /// followed. Directory read failures propagate so callers never mistake an
+    /// unreadable subtree for an empty one.
     static func files(under root: URL, pathExtension: String) throws -> [URL] {
         let manager = FileManager.default
+        let rootResolved = root.resolvingSymlinksInPath()
         var isDirectory: ObjCBool = false
-        guard manager.fileExists(atPath: root.path, isDirectory: &isDirectory), isDirectory.boolValue else {
+        guard manager.fileExists(atPath: rootResolved.path, isDirectory: &isDirectory), isDirectory.boolValue else {
             throw CocoaError(.fileReadNoSuchFile)
         }
-        guard let enumerator = manager.enumerator(
-            at: root,
-            includingPropertiesForKeys: [.isRegularFileKey],
-            options: [],
-            errorHandler: { _, _ in true }
-        ) else {
-            throw CocoaError(.fileReadUnknown)
+        guard manager.isReadableFile(atPath: rootResolved.path) else {
+            throw CocoaError(.fileReadNoPermission)
         }
 
         let targetExtension = pathExtension.lowercased()
         var matches: [URL] = []
-        for case let url as URL in enumerator {
-            guard url.pathExtension.lowercased() == targetExtension else { continue }
-            let values = try? url.resourceValues(forKeys: [.isRegularFileKey])
-            guard values?.isRegularFile == true else { continue }
-            matches.append(url)
+        var visitedDirectories = Set<String>()
+
+        func collect(in directory: URL) throws {
+            let resolvedDirectory = directory.resolvingSymlinksInPath().standardizedFileURL
+            guard visitedDirectories.insert(resolvedDirectory.path).inserted else { return }
+
+            let entries = try manager.contentsOfDirectory(
+                at: resolvedDirectory,
+                includingPropertiesForKeys: [.isDirectoryKey, .isRegularFileKey],
+                options: []
+            )
+            for entry in entries {
+                let resolvedEntry = entry.resolvingSymlinksInPath()
+                let values = try resolvedEntry.resourceValues(forKeys: [.isDirectoryKey, .isRegularFileKey])
+                if values.isDirectory == true {
+                    try collect(in: resolvedEntry)
+                } else if values.isRegularFile == true {
+                    guard entry.pathExtension.lowercased() == targetExtension else { continue }
+                    matches.append(entry)
+                }
+            }
         }
+
+        try collect(in: rootResolved)
         return matches.sorted { $0.standardizedFileURL.path < $1.standardizedFileURL.path }
     }
 }
@@ -81,7 +97,8 @@ nonisolated enum LocalCLIExecutableLocator {
         for directory in directories {
             let candidate = directory.appendingPathComponent(name)
             guard seen.insert(candidate.standardizedFileURL.path).inserted else { continue }
-            let values = try? candidate.resourceValues(forKeys: [.isRegularFileKey, .isExecutableKey])
+            let resolved = candidate.resolvingSymlinksInPath()
+            let values = try? resolved.resourceValues(forKeys: [.isRegularFileKey, .isExecutableKey])
             if values?.isRegularFile == true, values?.isExecutable == true, manager.isExecutableFile(atPath: candidate.path) {
                 return candidate
             }

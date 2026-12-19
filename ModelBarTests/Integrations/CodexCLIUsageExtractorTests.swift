@@ -179,6 +179,33 @@ struct CodexCLIUsageExtractorTests {
         ])
     }
 
+    @Test("Issue line numbers count physical lines across blank lines and CRLF")
+    func reportsPhysicalLineNumbersAcrossBlankLinesAndCRLF() throws {
+        let fixture = try CodexCLIFixture()
+        defer { fixture.destroy() }
+        try fixture.createSessionsRoot()
+        let directory = fixture.sessionsRoot.appendingPathComponent("2026/12/18", isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let contents = [
+            CodexCLIFixtureLines.sessionMeta(),
+            CodexCLIFixtureLines.turnContext(),
+            "",
+            CodexCLIFixtureLines.tokenCount(
+                timestamp: CodexCLITestClock.t1,
+                total: CodexCLIFixtureLines.usage()
+            ),
+            "{broken",
+        ].joined(separator: "\r\n") + "\r\n"
+        try Data(contents.utf8).write(to: directory.appendingPathComponent("rollout-test.jsonl"))
+
+        let result = try fixture.extractor().extract(now: CodexCLITestClock.now)
+
+        #expect(result.records.count == 1)
+        #expect(result.issues == [
+            LocalUsageIssue(fileName: "rollout-test.jsonl", line: 5, reason: .malformedLine)
+        ])
+    }
+
     @Test("Installed with no usage returns empty and not installed throws")
     func installedNoUsageReturnsEmptyAndNotInstalledThrows() throws {
         let emptyFixture = try CodexCLIFixture()

@@ -117,6 +117,83 @@ struct LocalUsageFilesTests {
         #expect(LocalUsageDateParser.parseISO8601("not a date") == nil)
     }
 
+    @Test("Recursive discovery throws when a nested directory is unreadable")
+    func recursiveDiscoveryThrowsWhenNestedDirectoryIsUnreadable() throws {
+        let manager = FileManager.default
+        let root = try makeTempDirectory(name: "unreadable")
+        let blocked = root.appendingPathComponent("blocked", isDirectory: true)
+        try manager.createDirectory(at: blocked, withIntermediateDirectories: true)
+        try write("{}\n", to: blocked.appendingPathComponent("a.jsonl"))
+        try manager.setAttributes([.posixPermissions: 0o000], ofItemAtPath: blocked.path)
+        defer {
+            try? manager.setAttributes([.posixPermissions: 0o755], ofItemAtPath: blocked.path)
+            try? manager.removeItem(at: root)
+        }
+
+        #expect(throws: (any Error).self) {
+            try LocalUsageFileDiscovery.files(under: root, pathExtension: "jsonl")
+        }
+    }
+
+    @Test("Recursive discovery follows symlinked files, directories, and roots")
+    func recursiveDiscoveryFollowsSymlinkedFilesAndDirectories() throws {
+        let manager = FileManager.default
+        let root = try makeTempDirectory(name: "symlink-root")
+        let external = try makeTempDirectory(name: "symlink-external")
+        let nestedExternal = try makeTempDirectory(name: "symlink-nested")
+        let rootAlias = manager.temporaryDirectory
+            .appendingPathComponent("LocalUsageFilesTests-alias-\(UUID().uuidString)", isDirectory: true)
+        defer {
+            try? manager.removeItem(at: root)
+            try? manager.removeItem(at: external)
+            try? manager.removeItem(at: nestedExternal)
+            try? manager.removeItem(at: rootAlias)
+        }
+
+        let targetFile = external.appendingPathComponent("target.jsonl")
+        try write("{}\n", to: targetFile)
+        let linkedFile = root.appendingPathComponent("link.jsonl")
+        try manager.createSymbolicLink(at: linkedFile, withDestinationURL: targetFile)
+
+        let nestedFile = nestedExternal.appendingPathComponent("nested.jsonl")
+        try write("{}\n", to: nestedFile)
+        let linkedDirectory = root.appendingPathComponent("linkedDir", isDirectory: true)
+        try manager.createSymbolicLink(at: linkedDirectory, withDestinationURL: nestedExternal)
+
+        try manager.createSymbolicLink(at: rootAlias, withDestinationURL: root)
+
+        let found = try LocalUsageFileDiscovery.files(under: root, pathExtension: "jsonl")
+        #expect(Set(found.map(\.lastPathComponent)) == ["link.jsonl", "nested.jsonl"])
+
+        let foundViaAlias = try LocalUsageFileDiscovery.files(under: rootAlias, pathExtension: "jsonl")
+        #expect(Set(foundViaAlias.map(\.lastPathComponent)) == ["link.jsonl", "nested.jsonl"])
+    }
+
+    @Test("Executable lookup follows symlinked binaries")
+    func executableLookupFollowsSymlink() throws {
+        let manager = FileManager.default
+        let root = try makeTempDirectory(name: "symlink-exe")
+        defer { try? manager.removeItem(at: root) }
+        let home = root.appendingPathComponent("home", isDirectory: true)
+        let bin = root.appendingPathComponent("bin", isDirectory: true)
+        try manager.createDirectory(at: home, withIntermediateDirectories: true)
+        try manager.createDirectory(at: bin, withIntermediateDirectories: true)
+
+        let realExecutable = bin.appendingPathComponent("real-claude")
+        try Data("#!/bin/sh\n".utf8).write(to: realExecutable)
+        try manager.setAttributes([.posixPermissions: 0o755], ofItemAtPath: realExecutable.path)
+        let linkedExecutable = bin.appendingPathComponent("claude")
+        try manager.createSymbolicLink(at: linkedExecutable, withDestinationURL: realExecutable)
+
+        let found = LocalCLIExecutableLocator.findExecutable(
+            named: "claude",
+            environment: ["PATH": bin.path],
+            homeDirectory: home
+        )
+
+        #expect(found?.standardizedFileURL.path == linkedExecutable.standardizedFileURL.path)
+    }
+
     @Test("Issue summaries group reasons in fixed order")
     func issueSummariesGroupReasonsInFixedOrder() {
         let issues: [LocalUsageIssue] = [

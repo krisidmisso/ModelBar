@@ -201,6 +201,74 @@ struct ClaudeCodeUsageExtractorTests {
         #expect(installation.limitations == ["Claude Code data directory is not readable."])
     }
 
+    @Test("Issue line numbers count physical lines across blank lines and CRLF")
+    func reportsPhysicalLineNumbersAcrossBlankLinesAndCRLF() throws {
+        let fixture = try ClaudeCodeFixture()
+        defer { fixture.destroy() }
+        try fixture.createSessionsRoot()
+        let directory = fixture.sessionsRoot.appendingPathComponent("proj", isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let valid = ClaudeCodeFixtureLines.assistant(
+            timestamp: "2026-12-18T10:00:00Z",
+            messageId: "msg-valid"
+        )
+        let missingTimestamp = ClaudeCodeFixtureLines.assistant(
+            timestamp: nil,
+            messageId: "msg-missing-ts"
+        )
+        let contents = [valid, "", "   ", "{broken", missingTimestamp].joined(separator: "\r\n") + "\r\n"
+        try Data(contents.utf8).write(to: directory.appendingPathComponent("session.jsonl"))
+
+        let result = try fixture.extractor().extract(now: ClaudeCodeTestClock.now)
+
+        #expect(result.records.count == 1)
+        #expect(result.issues == [
+            LocalUsageIssue(fileName: "session.jsonl", line: 4, reason: .malformedLine),
+            LocalUsageIssue(fileName: "session.jsonl", line: 5, reason: .missingTimestamp),
+        ])
+    }
+
+    @Test("Reads symlinked sessions directory and transcript files")
+    func readsSymlinkedSessionsDirectoryAndTranscriptFile() throws {
+        let fixture = try ClaudeCodeFixture()
+        defer { fixture.destroy() }
+        try fixture.createConfigDirectory()
+        let manager = FileManager.default
+        let actualSessions = fixture.root.appendingPathComponent("actual sessions ünïcode", isDirectory: true)
+        try manager.createDirectory(at: actualSessions, withIntermediateDirectories: true)
+
+        let realLine = ClaudeCodeFixtureLines.assistant(
+            sessionId: "s1",
+            requestId: "req-real",
+            messageId: "msg-1"
+        )
+        try Data((realLine + "\n").utf8).write(to: actualSessions.appendingPathComponent("session.jsonl"))
+
+        let targets = fixture.root.appendingPathComponent("targets", isDirectory: true)
+        try manager.createDirectory(at: targets, withIntermediateDirectories: true)
+        let targetFile = targets.appendingPathComponent("target.jsonl")
+        let linkedLine = ClaudeCodeFixtureLines.assistant(
+            sessionId: "s2",
+            requestId: "req-link",
+            messageId: "msg-2"
+        )
+        try Data((linkedLine + "\n").utf8).write(to: targetFile)
+        try manager.createSymbolicLink(
+            at: actualSessions.appendingPathComponent("linked.jsonl"),
+            withDestinationURL: targetFile
+        )
+        try manager.createSymbolicLink(at: fixture.sessionsRoot, withDestinationURL: actualSessions)
+
+        let installation = fixture.discovery().discover()
+        #expect(installation.state == .operational)
+        #expect(installation.sourceDirectory?.standardizedFileURL.path == fixture.sessionsRoot.standardizedFileURL.path)
+        #expect(installation.evidence == [.usageSource(path: fixture.sessionsRoot.path)])
+
+        let result = try fixture.extractor().extract(now: ClaudeCodeTestClock.now)
+        #expect(result.issues.isEmpty)
+        #expect(Set(result.records.compactMap(\.sourceRecordID)) == ["s1|req-real", "s2|req-link"])
+    }
+
     @Test("Respects Claude config directory override and nested project paths")
     func respectsClaudeConfigDirOverrideAndNestedProjects() throws {
         let fixture = try ClaudeCodeFixture(

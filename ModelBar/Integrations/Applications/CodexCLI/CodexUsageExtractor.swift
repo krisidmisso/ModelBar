@@ -46,9 +46,9 @@ nonisolated struct CodexCLIUsageExtractor: Sendable {
 
         for file in files {
             let fileName = file.lastPathComponent
-            let lines: [Data]
+            let lines: [LocalJSONLLine]
             do {
-                lines = try LocalJSONLReader.readLines(at: file)
+                lines = try LocalJSONLReader.readNumberedLines(at: file)
             } catch {
                 throw CodexCLIExtractionError.readFailed("\(fileName): \(error.localizedDescription)")
             }
@@ -60,8 +60,9 @@ nonisolated struct CodexCLIUsageExtractor: Sendable {
             var previousTotal = CodexTokenCounts.zero
             var recordsByID: [String: UsageRecord] = [:]
 
-            for (index, data) in lines.enumerated() {
-                let lineNumber = index + 1
+            for numberedLine in lines {
+                let lineNumber = numberedLine.line
+                let data = numberedLine.data
                 let parsed: Any
                 do {
                     parsed = try JSONSerialization.jsonObject(with: data)

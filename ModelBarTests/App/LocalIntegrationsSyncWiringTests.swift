@@ -276,6 +276,72 @@ struct LocalIntegrationsSyncWiringTests {
         #expect(try await UsageRepository(database: database).recordCount() == 6)
     }
 
+    @Test("Permission denied integrations remain needsPermission without sync errors")
+    func permissionDeniedIntegrationsRemainNeedsPermissionWithoutSyncError() async throws {
+        let manager = FileManager.default
+        let root = manager.temporaryDirectory
+            .appendingPathComponent("LocalIntegrationsSyncWiring-perm-\(UUID().uuidString)", isDirectory: true)
+        let home = root.appendingPathComponent("home", isDirectory: true)
+        let emptyApplications = root.appendingPathComponent("Applications", isDirectory: true)
+        let isolatedBin = root.appendingPathComponent("bin", isDirectory: true)
+        defer { try? manager.removeItem(at: root) }
+
+        try manager.createDirectory(at: home.appendingPathComponent(".claude", isDirectory: true), withIntermediateDirectories: true)
+        try manager.createDirectory(at: home.appendingPathComponent(".codex", isDirectory: true), withIntermediateDirectories: true)
+        try manager.createDirectory(at: emptyApplications, withIntermediateDirectories: true)
+        try manager.createDirectory(at: isolatedBin, withIntermediateDirectories: true)
+        try Data("not a directory".utf8).write(to: home.appendingPathComponent(".claude/projects"))
+        try Data("not a directory".utf8).write(to: home.appendingPathComponent(".codex/sessions"))
+
+        let env = ["PATH": isolatedBin.path]
+        let claudeDiscovery = ClaudeCodeDiscoveryService(homeDirectory: home, environment: env)
+        let claudeAdapter = ClaudeCodeAdapter(
+            discovery: claudeDiscovery,
+            extractor: ClaudeCodeUsageExtractor(discovery: claudeDiscovery)
+        )
+        let codexDiscovery = CodexCLIDiscoveryService(homeDirectory: home, environment: env)
+        let codexAdapter = CodexCLIAdapter(
+            discovery: codexDiscovery,
+            extractor: CodexCLIUsageExtractor(discovery: codexDiscovery)
+        )
+        let cursorAdapter = CursorAdapter(
+            discovery: CursorDiscoveryService(
+                homeDirectory: home,
+                applicationDirectories: [emptyApplications],
+                environment: env
+            )
+        )
+
+        let testDatabase = try TestDatabase()
+        defer { testDatabase.destroy() }
+        let database = try await testDatabase.open()
+        let model = AppModel(
+            database: database,
+            registry: try IntegrationRegistry(adapters: [claudeAdapter, codexAdapter, cursorAdapter]),
+            credentialStore: InMemoryCredentialStore()
+        )
+
+        await model.refresh()
+
+        #expect(model.lastError == nil)
+        let claude = try #require(model.integrations.first { $0.id == "claude-code" })
+        #expect(claude.status == .needsPermission)
+        #expect(claude.connectionState == .notConnected)
+        #expect(claude.lastErrorMessage == nil)
+        #expect(claude.metadata.lastSuccessfulSyncAt == nil)
+        #expect(claude.metadata.limitations.contains("Claude Code data directory is not readable."))
+
+        let codex = try #require(model.integrations.first { $0.id == "codex-cli" })
+        #expect(codex.status == .needsPermission)
+        #expect(codex.connectionState == .notConnected)
+        #expect(codex.lastErrorMessage == nil)
+        #expect(codex.metadata.lastSuccessfulSyncAt == nil)
+        #expect(codex.metadata.limitations.contains("Codex CLI session directory is not readable."))
+
+        #expect(model.usageRecords.isEmpty)
+        #expect(try await UsageRepository(database: database).recordCount() == 0)
+    }
+
     @Test("Malformed line surfaces issue summary without failing other adapters")
     func malformedLineSurfacesIssueSummaryWithoutFailingOtherAdapters() async throws {
         let fixture = try Fixture()

@@ -155,12 +155,13 @@ final class AppModel {
             integrations = try await integrationRepository.integrations()
             budgets = try await budgetRepository.budgets()
 
-            // Absent or unsupported integrations already surface their
-            // persisted status/limitation; syncing them would manufacture a
-            // perpetual error banner for a tool the user doesn't use.
+            // Absent, unsupported, or permission-denied integrations already
+            // surface their persisted status/limitation; syncing them would
+            // manufacture a perpetual error banner for a tool the user doesn't
+            // use or hasn't granted access to.
             let unsyncableIDs = Set(
                 integrations
-                    .filter { $0.status == .notDetected || $0.status == .unsupported }
+                    .filter { $0.status == .notDetected || $0.status == .unsupported || $0.status == .needsPermission }
                     .map(\.id)
             )
             let syncRegistry = (try? IntegrationRegistry(
