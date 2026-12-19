@@ -3,12 +3,35 @@ import Foundation
 nonisolated struct DiscoveryFailure: Equatable, Sendable {
     let integrationID: String
     let message: String
+    let errorCategory: DiagnosticErrorCategory
+
+    init(
+        integrationID: String,
+        message: String,
+        errorCategory: DiagnosticErrorCategory = .unknown
+    ) {
+        self.integrationID = integrationID
+        self.message = message
+        self.errorCategory = errorCategory
+    }
 }
 
 nonisolated struct DiscoveryReport: Equatable, Sendable {
     /// One integration per registered adapter, including adapters that failed.
     let integrations: [Integration]
     let failures: [DiscoveryFailure]
+    /// Allowlisted evidence kinds for successful discoveries, keyed by integration.
+    let evidenceKindsByIntegration: [String: [DiagnosticEvidenceKind]]
+
+    init(
+        integrations: [Integration],
+        failures: [DiscoveryFailure],
+        evidenceKindsByIntegration: [String: [DiagnosticEvidenceKind]] = [:]
+    ) {
+        self.integrations = integrations
+        self.failures = failures
+        self.evidenceKindsByIntegration = evidenceKindsByIntegration
+    }
 }
 
 /// Runs discovery for every registered integration adapter.
@@ -42,10 +65,12 @@ nonisolated struct DiscoveryCoordinator: Sendable {
 
         var integrations: [Integration] = []
         var failures: [DiscoveryFailure] = []
+        var evidenceKindsByIntegration: [String: [DiagnosticEvidenceKind]] = [:]
         for item in items {
             switch item {
-            case .success(let integration):
+            case .success(let integration, let evidenceKinds):
                 integrations.append(integration)
+                evidenceKindsByIntegration[integration.id] = evidenceKinds
             case .failure(let integration, let failure):
                 integrations.append(integration)
                 failures.append(failure)
@@ -54,7 +79,11 @@ nonisolated struct DiscoveryCoordinator: Sendable {
 
         integrations.sort { $0.id < $1.id }
         failures.sort { $0.integrationID < $1.integrationID }
-        return DiscoveryReport(integrations: integrations, failures: failures)
+        return DiscoveryReport(
+            integrations: integrations,
+            failures: failures,
+            evidenceKindsByIntegration: evidenceKindsByIntegration
+        )
     }
 
     private func discover(
@@ -90,7 +119,8 @@ nonisolated struct DiscoveryCoordinator: Sendable {
                     metadata: metadata,
                     capabilities: result.capabilities,
                     lastDiscoveredAt: result.detectedAt
-                )
+                ),
+                DiagnosticEvidenceSummary.kinds(from: result.evidence)
             )
         } catch {
             let capabilities = await adapter.capabilities()
@@ -109,7 +139,11 @@ nonisolated struct DiscoveryCoordinator: Sendable {
             )
             return .failure(
                 integration,
-                DiscoveryFailure(integrationID: adapter.id, message: message)
+                DiscoveryFailure(
+                    integrationID: adapter.id,
+                    message: message,
+                    errorCategory: DiagnosticErrorClassifier.category(for: error)
+                )
             )
         }
     }
@@ -137,7 +171,7 @@ nonisolated struct DiscoveryCoordinator: Sendable {
     }
 
     private enum DiscoveryItem: Sendable {
-        case success(Integration)
+        case success(Integration, [DiagnosticEvidenceKind])
         case failure(Integration, DiscoveryFailure)
     }
 }

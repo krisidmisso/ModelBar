@@ -279,4 +279,43 @@ struct UsageSyncServiceTests {
             #expect(records.first?.inputTokens == 999)
         }
     }
+
+    @Test("Typed sync failures map to safe diagnostic categories")
+    func typedFailureMapsCategory() async throws {
+        try await withRepository { repository in
+            let adapter = TypedSyncFailureAdapter(id: "typed-fail")
+            let service = UsageSyncService(
+                registry: try IntegrationRegistry(adapters: [adapter]),
+                repository: repository
+            )
+
+            let result = await service.sync()
+
+            let failure = try #require(result.failures.first)
+            #expect(failure.integrationID == "typed-fail")
+            #expect(failure.connectionState == .notConnected)
+            #expect(failure.errorCategory == .readFailed)
+            #expect(!failure.message.contains("/Users/alice/secret"))
+        }
+    }
+}
+
+private nonisolated struct TypedSyncFailureAdapter: UsageSourceAdapter {
+    let id: String
+    var displayName: String { id }
+    let category: IntegrationCategory = .application
+    let subcategory: IntegrationSubcategory = .developerTool
+    let metadata = IntegrationMetadata(summary: "Typed sync failure fixture")
+
+    var participatesInUsageSync: Bool { true }
+
+    func discover() async throws -> DiscoveryResult {
+        DiscoveryResult(integrationID: id, status: .supported)
+    }
+
+    func capabilities() async -> UsageCapabilities { UsageCapabilities() }
+
+    func fetchUsage(from: Date, to: Date) async throws -> [UsageRecord] {
+        throw ClaudeCodeExtractionError.readFailed("/Users/alice/secret")
+    }
 }

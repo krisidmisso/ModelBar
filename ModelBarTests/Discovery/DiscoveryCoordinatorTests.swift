@@ -284,6 +284,54 @@ struct DiscoveryCoordinatorTests {
         #expect(report.integrations.first?.connectionState == .connected)
         #expect(!String(describing: report).contains("secret-value"))
     }
+
+    @Test("Typed discovery failures map to safe diagnostic categories")
+    func typedFailureMapsCategory() async throws {
+        let adapter = DiscoveryTypedFailureAdapter(id: "typed")
+        let coordinator = DiscoveryCoordinator(
+            registry: try IntegrationRegistry(adapters: [adapter])
+        )
+
+        let report = await coordinator.discoverAll()
+
+        #expect(report.failures.first?.errorCategory == .readFailed)
+        #expect(report.integrations.first?.status == .error)
+        #expect(!String(describing: report.failures).contains("/Users/alice/secret"))
+    }
+
+    @Test("Discovery exposes path-free evidence kinds alongside integrations")
+    func discoveryExposesEvidenceKinds() async throws {
+        let result = DiscoveryResult(
+            integrationID: "path-evidence",
+            status: .supported,
+            detectedAt: Date(timeIntervalSince1970: 1_700_000_000),
+            evidence: [.usageSource(path: "/Users/alice/secret")]
+        )
+        let adapter = DiscoveryFakeAdapter(id: "path-evidence", outcome: .result(result))
+        let coordinator = DiscoveryCoordinator(
+            registry: try IntegrationRegistry(adapters: [adapter])
+        )
+
+        let report = await coordinator.discoverAll()
+
+        #expect(report.evidenceKindsByIntegration["path-evidence"] == [.usageSource])
+        #expect(report.integrations.first?.metadata.sourceLocation == "/Users/alice/secret")
+    }
+}
+
+nonisolated struct DiscoveryTypedFailureAdapter: UsageSourceAdapter {
+    let id: String
+    var displayName: String { id }
+    let category: IntegrationCategory = .application
+    let subcategory: IntegrationSubcategory = .developerTool
+    let metadata = IntegrationMetadata(summary: "Typed failure fixture")
+
+    func discover() async throws -> DiscoveryResult {
+        throw ClaudeCodeExtractionError.readFailed("/Users/alice/secret")
+    }
+
+    func capabilities() async -> UsageCapabilities { UsageCapabilities() }
+    func fetchUsage(from: Date, to: Date) async throws -> [UsageRecord] { [] }
 }
 
 nonisolated struct CredentialRequiringAdapter: UsageSourceAdapter {
