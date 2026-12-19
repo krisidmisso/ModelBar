@@ -131,12 +131,12 @@ Other integration categories (providers, desktop assistants, automation agents) 
 **Delivered**
 - **Allowlisted diagnostic schema:** typed `DiagnosticEvent` / `DiagnosticEventKind` values (launch, refresh lifecycle, discovery and sync outcomes), `DiagnosticErrorCategory` with `DiagnosticErrorClassifier`, path-free `DiagnosticEvidenceKind`, and `DiagnosticRefreshSummary`. Raw error descriptions, paths, tokens/costs, session/request IDs, filenames, projects, credentials, and transcripts are never persisted or exported. `DiscoveryFailure`, `DiscoveryReport`, and `UsageSyncFailure` now carry safe error categories and evidence-kind maps.
 - **Local capped JSONL log:** `DiagnosticsLog` writes to `Application Support/ModelBar/Diagnostics/events.jsonl` with sorted keys, ISO-8601 dates, owner-only `0600` permissions, a newest-500 event cap, malformed-line tolerance, and an in-memory mode. UI-testing launches (`--ui-testing`, `--ui-testing-empty`) always use the in-memory log; diagnostic write failures never fail refresh.
-- **Privacy-safe report builder:** plain-text report with app/macOS environment, settings snapshot, sanitized integration status/capability lines, recent events, and a defensive issue-summary sanitizer (single-line, ≤200 chars, no path characters). Reports work while logging is off and state that no recent events are included.
+- **Privacy-safe report builder:** plain-text report with app/macOS environment, settings snapshot, sanitized integration status/capability lines, recent events, and a defensive issue-summary sanitizer (single-line, ≤200 chars, no path characters, allowlisted `record(s)`/`session(s)` extraction summaries with letter/space reasons only). Reports work while logging is off and state that no recent events are included.
 - **Settings and explicit export:** `AppSettings.diagnosticLogEnabled` defaults `true` (legacy JSON without the key decodes `true`). Settings has a Diagnostics section with toggle, exact local-only explanation, **Export Diagnostics…**, and **Clear Diagnostic Log**. Export opens a preview sheet with selectable report text, **Copy**, **Cancel**, and **Save…** via `fileExporter`/`DiagnosticsReportDocument`; nothing is uploaded automatically. Disabling logging stops future writes and clears stored events.
 - **Tests:** added `DiagnosticModelsTests`, `DiagnosticsLogTests`, `DiagnosticsReportTests`, `DiagnosticsWiringTests`, plus category/evidence/settings/UI-test coverage. All fixtures use temporary directories and synthetic records.
 
 **Verification (2026-12-19)**
-- Full `ModelBarTests` suite: 368 test cases passed, 0 failed (`** TEST SUCCEEDED **`).
+- Full `ModelBarTests` suite: 370 test cases passed, 0 failed (`** TEST SUCCEEDED **`).
 - `xcodebuild build-for-testing`: `** TEST BUILD SUCCEEDED **`; UI tests compile-only because signing is not configured.
 - Real-tool manual smoke for Claude Code, Codex CLI, and Cursor remains unperformed because those tools are not installed on this machine.
 
@@ -683,8 +683,9 @@ git commit -m "docs: record coding-agent integration progress"
 - [x] Add diagnostics accessibility IDs; add Settings Diagnostics section with toggle, exact explanation copy, Export Diagnostics…, and Clear Diagnostic Log.
 - [x] Add `DiagnosticsPreviewSheet` with exact copy, selectable monospaced report, Copy to pasteboard, Cancel, Save… via `fileExporter`, and `DiagnosticsReportDocument`.
 - [x] Compile-only UI-test assertions for diagnostics controls and preview Cancel flow without touching Save or a save panel.
-- [x] Verification: full `ModelBarTests` 368 passed / 0 failed (`** TEST SUCCEEDED **`); `xcodebuild build-for-testing` → `** TEST BUILD SUCCEEDED **`; UI tests not executed because signing is not configured.
+- [x] Verification: full `ModelBarTests` 370 passed / 0 failed (`** TEST SUCCEEDED **`); `xcodebuild build-for-testing` → `** TEST BUILD SUCCEEDED **`; UI tests not executed because signing is not configured.
 - [x] Commit `20f0b3d feat: add diagnostics settings and export preview`.
+- [x] Final review fixes `cdb375d`: broaden `DiagnosticSanitizer` to retain safe OpenCode `session(s)` summaries (including uppercase reason tokens such as `ID`) so OpenCode issues are no longer reported as `issues=none`; split `setDiagnosticLoggingEnabled` save/clear handling so a clear failure reports `Could not clear diagnostic log.` while leaving persisted logging off and events intact. New tests cover both paths; full suite and build-for-testing re-verified.
 
 ---
 
@@ -693,4 +694,4 @@ git commit -m "docs: record coding-agent integration progress"
 - **Spec coverage:** Milestones 1 and 2 requirements/history are preserved in the Progress Track; the new work covers real Claude Code, Codex CLI, and Cursor adapters, production registration, sync wiring, truthful capabilities/limitations, read-only/privacy rules, and verification. Providers and other categories remain intentionally future work outside the current coding-agent catalog.
 - **Known dependency:** Real tool data formats can evolve; each extractor tolerates additive fields and flags malformed/incompatible records rather than failing whole integrations, and unit tests use synthetic fixtures. Before shipping, validate against fresh local samples on a machine with each tool installed without committing any real user data.
 - **Non-goals for this plan:** pricing-based cost estimation for Claude Code/Codex, Cursor usage collection/authentication, request-level OpenCode/Milestone 2 schema adapters, provider API integrations, and UI layout redesign.
-- **Diagnostics follow-up note:** `DiagnosticSanitizer` was implemented with the plan's exact allowlisted `record(s)` extraction summary shape; OpenCode's existing `session(s)` summary wording is intentionally excluded from exported issue lines unless the allowlist is expanded together with tests. Real-tool manual smoke for Claude Code, Codex CLI, and Cursor remains pending a machine with those tools installed.
+- **Diagnostics review fixes:** final review found no privacy leaks or Critical issues and two Important correctness fixes (OpenCode summary sanitization and toggle-off clear error handling), both fixed and tested in `cdb375d`. Deferred minors were recorded in the SDD ledger. Real-tool manual smoke for Claude Code, Codex CLI, and Cursor remains pending a machine with those tools installed.
