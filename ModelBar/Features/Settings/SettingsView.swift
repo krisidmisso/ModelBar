@@ -5,6 +5,9 @@ struct SettingsView: View {
 
     @State private var confirmingResetSampleData = false
     @State private var confirmingDeleteUsage = false
+    @State private var diagnosticsPreviewReport = ""
+    @State private var diagnosticsPreviewFileName = ""
+    @State private var showingDiagnosticsPreview = false
 
     var body: some View {
         Form {
@@ -58,6 +61,30 @@ struct SettingsView: View {
                     confirmingDeleteUsage = true
                 }
             }
+
+            Section("Diagnostics") {
+                Toggle("Save diagnostic log on this Mac", isOn: diagnosticLogEnabled)
+                    .accessibilityIdentifier(AccessibilityID.settingsDiagnosticsToggle)
+
+                Text(
+                    "Stored only on this Mac. Never includes transcripts, credentials, usage records, or full file paths. Reports are shared only when you export them."
+                )
+                .font(.caption)
+                .foregroundStyle(.secondary)
+
+                Button("Export Diagnostics…") {
+                    let now = Date()
+                    diagnosticsPreviewReport = model.diagnosticsReport(generatedAt: now)
+                    diagnosticsPreviewFileName = DiagnosticsReportBuilder.fileName(for: now)
+                    showingDiagnosticsPreview = true
+                }
+                .accessibilityIdentifier(AccessibilityID.settingsDiagnosticsExport)
+
+                Button("Clear Diagnostic Log") {
+                    model.clearDiagnosticLog()
+                }
+                .accessibilityIdentifier(AccessibilityID.settingsDiagnosticsClear)
+            }
         }
         .formStyle(.grouped)
         .padding()
@@ -79,6 +106,21 @@ struct SettingsView: View {
         } message: {
             Text("Removes every usage record. Budgets and settings are kept, and deleted data will not be reseeded.")
         }
+        .sheet(isPresented: $showingDiagnosticsPreview) {
+            DiagnosticsPreviewSheet(
+                report: diagnosticsPreviewReport,
+                fileName: diagnosticsPreviewFileName
+            )
+        }
+    }
+
+    private var diagnosticLogEnabled: Binding<Bool> {
+        Binding(
+            get: { model.settings.diagnosticLogEnabled },
+            set: { value in
+                Task { await model.setDiagnosticLoggingEnabled(value) }
+            }
+        )
     }
 
     private var refreshInterval: Binding<RefreshInterval> {
