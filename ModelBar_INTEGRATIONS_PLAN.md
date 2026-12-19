@@ -126,6 +126,20 @@ Other integration categories (providers, desktop assistants, automation agents) 
 - `xcodebuild build-for-testing`: `** TEST BUILD SUCCEEDED **`; UI tests not executed because signing is not configured.
 - Manual UI verification against real installed tools was not performed because Claude Code, Codex CLI, and Cursor are not installed on this machine; end-to-end discovery → persistence → sync → update-in-place and source immutability are covered by `LocalIntegrationsSyncWiringTests` with synthetic fixtures.
 
+### Local diagnostics and explicit export (2026-12-19)
+
+**Delivered**
+- **Allowlisted diagnostic schema:** typed `DiagnosticEvent` / `DiagnosticEventKind` values (launch, refresh lifecycle, discovery and sync outcomes), `DiagnosticErrorCategory` with `DiagnosticErrorClassifier`, path-free `DiagnosticEvidenceKind`, and `DiagnosticRefreshSummary`. Raw error descriptions, paths, tokens/costs, session/request IDs, filenames, projects, credentials, and transcripts are never persisted or exported. `DiscoveryFailure`, `DiscoveryReport`, and `UsageSyncFailure` now carry safe error categories and evidence-kind maps.
+- **Local capped JSONL log:** `DiagnosticsLog` writes to `Application Support/ModelBar/Diagnostics/events.jsonl` with sorted keys, ISO-8601 dates, owner-only `0600` permissions, a newest-500 event cap, malformed-line tolerance, and an in-memory mode. UI-testing launches (`--ui-testing`, `--ui-testing-empty`) always use the in-memory log; diagnostic write failures never fail refresh.
+- **Privacy-safe report builder:** plain-text report with app/macOS environment, settings snapshot, sanitized integration status/capability lines, recent events, and a defensive issue-summary sanitizer (single-line, ≤200 chars, no path characters). Reports work while logging is off and state that no recent events are included.
+- **Settings and explicit export:** `AppSettings.diagnosticLogEnabled` defaults `true` (legacy JSON without the key decodes `true`). Settings has a Diagnostics section with toggle, exact local-only explanation, **Export Diagnostics…**, and **Clear Diagnostic Log**. Export opens a preview sheet with selectable report text, **Copy**, **Cancel**, and **Save…** via `fileExporter`/`DiagnosticsReportDocument`; nothing is uploaded automatically. Disabling logging stops future writes and clears stored events.
+- **Tests:** added `DiagnosticModelsTests`, `DiagnosticsLogTests`, `DiagnosticsReportTests`, `DiagnosticsWiringTests`, plus category/evidence/settings/UI-test coverage. All fixtures use temporary directories and synthetic records.
+
+**Verification (2026-12-19)**
+- Full `ModelBarTests` suite: 368 test cases passed, 0 failed (`** TEST SUCCEEDED **`).
+- `xcodebuild build-for-testing`: `** TEST BUILD SUCCEEDED **`; UI tests compile-only because signing is not configured.
+- Real-tool manual smoke for Claude Code, Codex CLI, and Cursor remains unperformed because those tools are not installed on this machine.
+
 ### Carried-forward rules from Milestones 1–2
 
 - Local-first, no backend, no account requirement, no credential transmission.
@@ -606,8 +620,77 @@ git commit -m "docs: record coding-agent integration progress"
 
 ---
 
+## Local Diagnostics and Explicit Export (2026-12-19)
+
+**Goal:** Add an on-device diagnostic log and user-reviewed export action so people can share safe troubleshooting reports without automatic upload or personal data.
+
+**Architecture:** Typed, allowlisted `DiagnosticEvent` values are stored in a capped JSONL file under `Application Support/ModelBar/Diagnostics/events.jsonl` with owner-only permissions. `AppModel` records refresh/discovery/sync lifecycle events and builds a plain-text report from the current sanitized integration snapshot plus recent events. Settings exposes the logging toggle, clear action, and a preview sheet that saves or copies the report locally. No network calls, uploads, telemetry, crash reporter, or third-party SDK is involved.
+
+**Global Constraints**
+- Allowlisted structured data only. Never persist or export transcripts, raw JSONL, SQLite usage records, token/cost values, session/request IDs, `sourceRecordID`s, filenames, line numbers, full filesystem paths, usernames, project names, environment variables, credentials, raw errors, `sourceLocation`, or path-based `DiscoveryEvidence`.
+- Diagnostic logging defaults **enabled**. Turning it off stops logging and clears stored events. Export still works while off and clearly notes that no recent events are included.
+- Newest **500** events maximum, oldest dropped first; file permissions `0600`; JSONL encoded with sorted keys and ISO-8601 dates.
+- `AppSettings.diagnosticLogEnabled` defaults `true`; legacy settings JSON without that key decodes with `true`.
+- UI-testing launches (`--ui-testing`, `--ui-testing-empty`) use an in-memory `DiagnosticsLog` and never touch real app-support files. Unit tests use temporary directories and synthetic fixtures only.
+- `DiagnosticErrorCategory` values are allowlisted: `sourceUnavailable`, `readFailed`, `unsupportedSchema`, `installationUnavailable`, `schemaInspectionFailed`, `snapshotFailed`, `backupFailed`, `databaseUnavailable`, `queryFailed`, `usageUnavailable`, `unknown`.
+- Exact Settings copy: section `Diagnostics`; toggle `Save diagnostic log on this Mac`; explanation `Stored only on this Mac. Never includes transcripts, credentials, usage records, or full file paths. Reports are shared only when you export them.`; buttons `Export Diagnostics…`, `Clear Diagnostic Log`.
+- Exact preview copy: title `Diagnostics Report`; subtitle `Review this report before sharing. Nothing is uploaded automatically.`; buttons `Copy`, `Cancel`, `Save…`; save error alert title `Could not save diagnostics report.`
+
+**File Structure**
+- Create: `ModelBar/Core/Diagnostics/DiagnosticModels.swift` — typed event schema, error categories/classifier, evidence kinds, refresh summary.
+- Create: `ModelBar/Core/Diagnostics/DiagnosticsLog.swift` — diagnostics location and capped JSONL store with in-memory mode.
+- Create: `ModelBar/Core/Diagnostics/DiagnosticsReport.swift` — sanitizer, snapshot types, report builder, and filename.
+- Create: `ModelBar/Features/Settings/DiagnosticsPreviewSheet.swift` — preview sheet, clipboard copy, and `DiagnosticsReportDocument`.
+- Modify: `ModelBar/Core/Discovery/DiscoveryCoordinator.swift` — failure categories and path-free evidence-kind propagation.
+- Modify: `ModelBar/Core/Integration/UsageSyncService.swift` — failure category propagation.
+- Modify: `ModelBar/Core/Domain/AppSettings.swift` — legacy-compatible `diagnosticLogEnabled`.
+- Modify: `ModelBar/App/AppModel.swift` — log injection, lifecycle instrumentation, toggle/clear/report methods, production-vs-UI-testing log selection.
+- Modify: `ModelBar/Features/Settings/SettingsView.swift` — Diagnostics section and preview presentation.
+- Modify: `ModelBar/Features/Shared/AccessibilityID.swift` — diagnostics accessibility identifiers.
+- Modify: `ModelBarTests/Domain/AppSettingsTests.swift`, `ModelBarTests/Discovery/DiscoveryCoordinatorTests.swift`, `ModelBarTests/Integration/UsageSyncServiceTests.swift`, `ModelBarUITests/ModelBarUITests.swift`.
+- Create tests: `ModelBarTests/Diagnostics/DiagnosticModelsTests.swift`, `DiagnosticsLogTests.swift`, `DiagnosticsReportTests.swift`; `ModelBarTests/App/DiagnosticsWiringTests.swift`.
+
+### Diagnostics Task 1: Diagnostic schema, safe error categories, and structured failure metadata (complete)
+
+- [x] Add `DiagnosticErrorCategory`, `DiagnosticErrorClassifier`, `DiagnosticEvidenceKind`, `DiagnosticEvidenceSummary`, `DiagnosticRefreshSummary`, `DiagnosticEvent`, and `DiagnosticEventKind` in `DiagnosticModels.swift`.
+- [x] Add `errorCategory` to `DiscoveryFailure` and `UsageSyncFailure`; add `evidenceKindsByIntegration` to `DiscoveryReport`; propagate classifier and evidence kinds from discovery/sync.
+- [x] Tests: `DiagnosticModelsTests`, plus category/evidence assertions in `DiscoveryCoordinatorTests` and `UsageSyncServiceTests`.
+- [x] Commit `ea46a96 feat: add diagnostic event schema and safe error categories`.
+
+### Diagnostics Task 2: Local capped JSONL log (complete)
+
+- [x] Implement `DiagnosticsLocation` and `DiagnosticsLog` with 500-event cap, `0600` permissions, ISO-8601/sorted-key JSONL, malformed-line skipping, clear, and in-memory mode.
+- [x] Tests: `DiagnosticsLogTests` using temporary directories.
+- [x] Commit `f58e2cf feat: add local diagnostics log store`.
+
+### Diagnostics Task 3: Diagnostics setting and privacy-safe report (complete)
+
+- [x] Add legacy-compatible `AppSettings.diagnosticLogEnabled` (default `true`) and its tests in `AppSettingsTests`.
+- [x] Implement `DiagnosticSanitizer`, environment/settings/integration snapshots, `DiagnosticsReportBuilder`, and filename formatting.
+- [x] Tests: `DiagnosticsReportTests` covering report sections, all event kinds, logging-off/empty notes, defensive sanitization, and timezone-aware filenames.
+- [x] Commits `c9ac2f4 feat: add diagnostic logging setting` and `9dff648 feat: render privacy-safe diagnostics reports`.
+
+### Diagnostics Task 4: AppModel instrumentation, toggle, clear, and export wiring (complete)
+
+- [x] Inject `diagnosticsLog` into `AppModel` with an in-memory default; `AppModel.live` selects a file-backed log for normal launches and in-memory for UI testing, with safe fallback.
+- [x] Record launch, refresh start/completion/failure, discovery completion/failure, and sync completion/failure events in fixed order; swallow diagnostic write errors.
+- [x] Implement `diagnosticsReport(generatedAt:)`, `setDiagnosticLoggingEnabled(_:)` (saving the flag, clearing on disable, resuming on enable), and `clearDiagnosticLog()`.
+- [x] Tests: `DiagnosticsWiringTests` covering lifecycle order, toggle/clear persistence and writes, privacy redaction of paths/raw errors/record IDs, write-failure resilience, app launch recording, and typed failure categories.
+- [x] Commit `84636fa feat: wire local diagnostics into app refresh`.
+
+### Diagnostics Task 5: Settings UI, preview/export sheet, and UI-test coverage (complete)
+
+- [x] Add diagnostics accessibility IDs; add Settings Diagnostics section with toggle, exact explanation copy, Export Diagnostics…, and Clear Diagnostic Log.
+- [x] Add `DiagnosticsPreviewSheet` with exact copy, selectable monospaced report, Copy to pasteboard, Cancel, Save… via `fileExporter`, and `DiagnosticsReportDocument`.
+- [x] Compile-only UI-test assertions for diagnostics controls and preview Cancel flow without touching Save or a save panel.
+- [x] Verification: full `ModelBarTests` 368 passed / 0 failed (`** TEST SUCCEEDED **`); `xcodebuild build-for-testing` → `** TEST BUILD SUCCEEDED **`; UI tests not executed because signing is not configured.
+- [x] Commit `20f0b3d feat: add diagnostics settings and export preview`.
+
+---
+
 ## Self-Review Notes
 
 - **Spec coverage:** Milestones 1 and 2 requirements/history are preserved in the Progress Track; the new work covers real Claude Code, Codex CLI, and Cursor adapters, production registration, sync wiring, truthful capabilities/limitations, read-only/privacy rules, and verification. Providers and other categories remain intentionally future work outside the current coding-agent catalog.
 - **Known dependency:** Real tool data formats can evolve; each extractor tolerates additive fields and flags malformed/incompatible records rather than failing whole integrations, and unit tests use synthetic fixtures. Before shipping, validate against fresh local samples on a machine with each tool installed without committing any real user data.
 - **Non-goals for this plan:** pricing-based cost estimation for Claude Code/Codex, Cursor usage collection/authentication, request-level OpenCode/Milestone 2 schema adapters, provider API integrations, and UI layout redesign.
+- **Diagnostics follow-up note:** `DiagnosticSanitizer` was implemented with the plan's exact allowlisted `record(s)` extraction summary shape; OpenCode's existing `session(s)` summary wording is intentionally excluded from exported issue lines unless the allowlist is expanded together with tests. Real-tool manual smoke for Claude Code, Codex CLI, and Cursor remains pending a machine with those tools installed.
