@@ -19,6 +19,7 @@ final class AppModel {
     private let registry: IntegrationRegistry
     private let sampleDataSeeder: SampleDataSeeder?
     private let automaticallyRefreshes: Bool
+    private let diagnosticsLog: DiagnosticsLog
     private var scheduler: RefreshScheduler?
     let credentialStore: any CredentialStore
 
@@ -47,7 +48,8 @@ final class AppModel {
         registry: IntegrationRegistry = .empty,
         sampleDataSeeder: SampleDataSeeder? = nil,
         automaticallyRefreshes: Bool = false,
-        credentialStore: (any CredentialStore)? = InMemoryCredentialStore()
+        credentialStore: (any CredentialStore)? = InMemoryCredentialStore(),
+        diagnosticsLog: DiagnosticsLog = DiagnosticsLog.inMemory()
     ) {
         self.settingsRepository = SettingsRepository(database: database)
         self.settingsStore = settingsStore ?? SettingsStore(repository: settingsRepository)
@@ -59,6 +61,7 @@ final class AppModel {
         self.sampleDataSeeder = sampleDataSeeder
         self.automaticallyRefreshes = automaticallyRefreshes
         self.credentialStore = credentialStore ?? InMemoryCredentialStore()
+        self.diagnosticsLog = diagnosticsLog
     }
 
     /// Builds the live model, falling back to a temporary in-memory database
@@ -71,6 +74,14 @@ final class AppModel {
         let credentialStore: any CredentialStore = options.isUITesting
             ? InMemoryCredentialStore()
             : KeychainCredentialStore()
+        let diagnosticsLog: DiagnosticsLog
+        if options.isUITesting {
+            diagnosticsLog = DiagnosticsLog.inMemory()
+        } else if let diagnosticsURL = try? DiagnosticsLocation.defaultURL() {
+            diagnosticsLog = DiagnosticsLog(fileURL: diagnosticsURL)
+        } else {
+            diagnosticsLog = DiagnosticsLog.inMemory()
+        }
         do {
             let url = try options.temporaryDatabaseURL() ?? DatabaseLocation.defaultURL()
             let database = try Database(path: url.path)
@@ -81,7 +92,8 @@ final class AppModel {
                     ? SampleDataSeeder(database: database)
                     : nil,
                 automaticallyRefreshes: options.automaticallyRefreshes,
-                credentialStore: credentialStore
+                credentialStore: credentialStore,
+                diagnosticsLog: diagnosticsLog
             )
         } catch {
             let fallback = try! Database(path: ":memory:")
@@ -92,7 +104,8 @@ final class AppModel {
                     ? SampleDataSeeder(database: fallback)
                     : nil,
                 automaticallyRefreshes: options.automaticallyRefreshes,
-                credentialStore: credentialStore
+                credentialStore: credentialStore,
+                diagnosticsLog: diagnosticsLog
             )
             model.lastError = "Local storage is unavailable; using temporary data. \(error.localizedDescription)"
             return model
@@ -107,8 +120,11 @@ final class AppModel {
             try await settingsStore.load()
         } catch {
             lastError = "Could not load settings: \(error.localizedDescription)"
+            recordDiagnostic(.refreshFailed(category: DiagnosticErrorClassifier.category(for: error)))
             return
         }
+
+        recordDiagnostic(.appLaunched)
 
         var sampleDataError: String?
         if let sampleDataSeeder {
@@ -135,10 +151,32 @@ final class AppModel {
 
     func refresh() async {
         isRefreshing = true
+        let refreshStartedAt = Date()
+        recordDiagnostic(.refreshStarted)
         defer { isRefreshing = false }
 
         do {
             let report = await DiscoveryCoordinator(registry: registry, credentialStore: credentialStore).discoverAll()
+            let failedDiscoveryIDs = Set(report.failures.map(\.integrationID))
+            for integration in report.integrations where !failedDiscoveryIDs.contains(integration.id) {
+                recordDiagnostic(
+                    .discoveryCompleted(
+                        integrationID: integration.id,
+                        status: integration.status,
+                        connectionState: integration.connectionState,
+                        capabilities: integration.capabilities,
+                        evidenceKinds: report.evidenceKindsByIntegration[integration.id] ?? []
+                    )
+                )
+            }
+            for failure in report.failures {
+                recordDiagnostic(
+                    .discoveryFailed(
+                        integrationID: failure.integrationID,
+                        category: failure.errorCategory
+                    )
+                )
+            }
             let existingIntegrations = try await integrationRepository.integrations()
             let existingByID = Dictionary(uniqueKeysWithValues: existingIntegrations.map { ($0.id, $0) })
             if !report.integrations.isEmpty {
@@ -169,6 +207,25 @@ final class AppModel {
             )) ?? registry
             let syncResult = await UsageSyncService(registry: syncRegistry, repository: usageRepository)
                 .sync(from: .distantPast, to: .distantFuture)
+            for outcome in syncResult.outcomes {
+                recordDiagnostic(
+                    .syncCompleted(
+                        integrationID: outcome.integrationID,
+                        inserted: outcome.inserted,
+                        updated: outcome.updated,
+                        issueSummaries: DiagnosticSanitizer.safeIssueSummaries(outcome.issueSummaries),
+                        connectionState: outcome.connectionState
+                    )
+                )
+            }
+            for failure in syncResult.failures {
+                recordDiagnostic(
+                    .syncFailed(
+                        integrationID: failure.integrationID,
+                        category: failure.errorCategory
+                    )
+                )
+            }
 
             let syncedAt = Date()
             var resaveError: String?
@@ -243,8 +300,20 @@ final class AppModel {
             try await reloadUsage()
             lastRefreshDate = Date()
             lastError = syncResult.failures.first.map { "Could not sync usage: \($0.message)" } ?? resaveError
+            recordDiagnostic(
+                .refreshCompleted(
+                    DiagnosticRefreshSummary(
+                        durationMilliseconds: max(0, Int(Date().timeIntervalSince(refreshStartedAt) * 1000)),
+                        discoveryFailures: report.failures.count,
+                        syncFailures: syncResult.failures.count,
+                        inserted: syncResult.outcomes.reduce(0) { $0 + $1.inserted },
+                        updated: syncResult.outcomes.reduce(0) { $0 + $1.updated }
+                    )
+                )
+            )
         } catch {
             lastError = "Could not load integrations: \(error.localizedDescription)"
+            recordDiagnostic(.refreshFailed(category: DiagnosticErrorClassifier.category(for: error)))
         }
     }
 
@@ -256,6 +325,48 @@ final class AppModel {
         } catch {
             lastError = "Could not save settings: \(error.localizedDescription)"
         }
+    }
+
+    // MARK: - Diagnostics
+
+    func diagnosticsReport(generatedAt: Date = Date()) -> String {
+        let input = DiagnosticsReportInput(
+            generatedAt: generatedAt,
+            environment: DiagnosticsEnvironment.current(),
+            settings: DiagnosticsSettingsSnapshot(settings: settings),
+            integrations: integrations.map(DiagnosticsIntegrationSnapshot.init(integration:)),
+            events: (try? diagnosticsLog.events()) ?? []
+        )
+        return DiagnosticsReportBuilder.report(for: input)
+    }
+
+    func setDiagnosticLoggingEnabled(_ enabled: Bool) async {
+        var updated = settings
+        updated.diagnosticLogEnabled = enabled
+        do {
+            try await settingsStore.save(updated)
+            if !enabled {
+                try diagnosticsLog.clear()
+            }
+            scheduler?.update(policy: RefreshPolicy(settings: updated))
+            lastError = nil
+        } catch {
+            lastError = "Could not save settings: \(error.localizedDescription)"
+        }
+    }
+
+    func clearDiagnosticLog() {
+        do {
+            try diagnosticsLog.clear()
+            lastError = nil
+        } catch {
+            lastError = "Could not clear diagnostic log."
+        }
+    }
+
+    private func recordDiagnostic(_ kind: DiagnosticEventKind) {
+        guard settings.diagnosticLogEnabled else { return }
+        try? diagnosticsLog.append(DiagnosticEvent(kind: kind))
     }
 
     // MARK: - Budgets
