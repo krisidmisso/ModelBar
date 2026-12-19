@@ -13,6 +13,7 @@ struct AppSettingsTests {
         #expect(settings.refreshInterval == .fifteenMinutes)
         #expect(settings.appearance == .system)
         #expect(settings.currencyCode == "USD")
+        #expect(settings.diagnosticLogEnabled)
     }
 
     @Test("Round-trips through Codable")
@@ -21,7 +22,8 @@ struct AppSettingsTests {
             automaticDiscoveryEnabled: false,
             refreshInterval: .oneHour,
             appearance: .dark,
-            currencyCode: "USD"
+            currencyCode: "USD",
+            diagnosticLogEnabled: false
         )
 
         let data = try JSONEncoder().encode(settings)
@@ -47,5 +49,6 @@ struct AppSettingsTests {
         #expect(decoded.refreshInterval == .oneHour)
         #expect(decoded.appearance == .dark)
         #expect(decoded.currencyCode == "USD")
+        #expect(decoded.diagnosticLogEnabled)
     }
 }
