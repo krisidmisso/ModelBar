@@ -105,11 +105,26 @@ This section is the merged record of Milestones 1 and 2 plus the work completed 
 | Integration | Production adapter | Discovery / source | Usage collection |
 |---|---|---|---|
 | OpenCode | Real `OpenCodeAdapter` | CLI/env/path + read-only SQLite snapshot | Yes, session-level |
-| Claude Code | None yet (mock fixture only) | — | — |
-| Codex CLI | None yet (mock fixture only) | — | — |
-| Cursor | None yet (mock fixture only) | — | — |
+| Claude Code | Real `ClaudeCodeAdapter` | `CLAUDE_CONFIG_DIR`/`~/.claude/projects` + CLI lookup | Yes, per assistant message from read-only JSONL transcripts |
+| Codex CLI | Real `CodexCLIAdapter` | `CODEX_HOME`/`~/.codex/sessions` + CLI lookup | Yes, per token-count event from read-only JSONL rollouts (cumulative deltas / last fallback) |
+| Cursor | Real `CursorAdapter` (detection only) | App bundle, `cursor`/`cursor-agent` CLI, or `~/.cursor` | No — detects only; no documented local usage source |
 
 Other integration categories (providers, desktop assistants, automation agents) are outside the current coding-agent focus and are not registered in production.
+
+### Additional local coding-agent integrations (2026-12-19)
+
+**Delivered**
+- Shared local-file helpers under `ModelBar/Integrations/Applications/LocalFiles/`: read-only JSONL line reader, recursive sorted `.jsonl` discovery, CLI executable lookup (PATH + `~/.local/bin`), ISO-8601 date parsing with fractional seconds/offsets, and deterministic privacy-safe issue summaries.
+- **Claude Code:** discovery (`CLAUDE_CONFIG_DIR` override, `~/.claude/projects`, CLI presence, explicit `notInstalled`/`installedNoUsage`/`operational`/`permissionDenied` states), transcripts extractor (`assistant` messages, requestId/message.id/uuid key priority, session filename fallback, duplicate-key last-wins, malformed/missing-timestamp/negative/missing-token-data issues, unknown cost), and adapter with lock-protected connection/issue state. Capabilities: historical, token breakdown, project/session attribution; no live usage, billed cost, or subscription limits.
+- **Codex CLI:** discovery (`CODEX_HOME` override, `~/.codex/sessions`, CLI presence, same explicit states), rollout extractor (`session_meta`/`turn_context`/`event_msg` token_count, cumulative delta baseline, repeated-snapshot skip, `last_token_usage` fallback with timestamp-stable key, malformed/missing-field/negative-delta issues, unknown cost), and adapter. Cumulative deltas keep cached/reasoning separate from input/output totals.
+- **Cursor:** detection-only discovery (injected application directories, `cursor`/`cursor-agent` on PATH, `~/.cursor`) and adapter with all-false capabilities, `participatesInUsageSync == false`, and explicit `usageUnavailable` fetch error so no credentials or sessions are read.
+- `MockIntegrationCatalog.productionRegistry` now registers all four real adapters (`claude-code`, `codex-cli`, `cursor`, `opencode`); mock adapters remain UI-test/fixture-only. `IntegrationDetailView` now labels source paths generically as **Source location**.
+- Tests added: `LocalUsageFilesTests`, `ClaudeCodeUsageExtractorTests`, `ClaudeCodeAdapterTests`, `CodexCLIUsageExtractorTests`, `CodexCLIAdapterTests`, `CursorAdapterTests`, `LocalIntegrationsSyncWiringTests`, plus production-registry expectations in `MockIntegrationCatalogTests`. All fixtures are synthetic temp directories; no real developer tool data is read.
+
+**Verification (2026-12-19)**
+- Full `ModelBarTests` suite: 334 tests passed (`** TEST SUCCEEDED **`).
+- `xcodebuild build-for-testing`: `** TEST BUILD SUCCEEDED **`; UI tests not executed because signing is not configured.
+- Manual UI verification against real installed tools was not performed because Claude Code, Codex CLI, and Cursor are not installed on this machine; end-to-end discovery → persistence → sync → update-in-place and source immutability are covered by `LocalIntegrationsSyncWiringTests` with synthetic fixtures.
 
 ### Carried-forward rules from Milestones 1–2
 
@@ -174,7 +189,7 @@ Other integration categories (providers, desktop assistants, automation agents) 
   - `nonisolated struct LocalUsageExtractionResult: Equatable, Sendable { let records: [UsageRecord]; let issues: [LocalUsageIssue] }`
   - `nonisolated enum LocalUsageIssueSummaries { static func summaries(for issues: [LocalUsageIssue], integrationName: String) -> [String] }`
 
-- [ ] **Step 1: Write failing tests in `LocalUsageFilesTests.swift`**
+- [x] **Step 1: Write failing tests in `LocalUsageFilesTests.swift`**
 
 Tests:
 - `jsonlReaderReturnsTrimmedNonEmptyLines`: fixture with blank lines, `\r\n`, trailing newline returns data lines in order and skips blanks.
@@ -184,12 +199,12 @@ Tests:
 - `dateParserHandlesFractionalSecondsAndOffsets`: parses `2026-12-18T10:11:12.345Z`, `2026-12-18T10:11:12Z`, and `2026-12-18T11:11:12+01:00` to the same instant; invalid string returns nil.
 - `issueSummariesGroupReasonsInFixedOrder`: issues in mixed order produce one summary per reason in fixed order with exact format `"<count> record(s) skipped or flagged during <Integration> extraction (<phrase>)"`; file names/line numbers do not appear in summaries.
 
-- [ ] **Step 2: Run tests and verify failure**
+- [x] **Step 2: Run tests and verify failure**
 
 Run: `xcodebuild test -project ModelBar.xcodeproj -scheme ModelBar -destination 'platform=macOS' -derivedDataPath /tmp/ModelBarDD CODE_SIGNING_ALLOWED=NO -only-testing:ModelBarTests/LocalUsageFilesTests`
 Expected: FAIL (missing types).
 
-- [ ] **Step 3: Implement helpers**
+- [x] **Step 3: Implement helpers**
 
 Rules:
 - `readLines` reads UTF-8 data read-only, splits on newlines, trims whitespace/newlines from each line, drops empty lines, throws underlying read errors.
@@ -198,11 +213,11 @@ Rules:
 - `parseISO8601` accepts fractional and whole-second ISO-8601 with `Z` or offset; use a fresh thread-safe formatter/`Date.ISO8601FormatStyle` path.
 - Issue phrases: `.malformedLine` = `malformed line`, `.missingIdentifier` = `missing record identifier`, `.missingTimestamp` = `missing timestamp`, `.invalidTokenCount` = `invalid token count`, `.missingTokenData` = `missing token data`. Group counts in that fixed reason order.
 
-- [ ] **Step 4: Run tests and verify pass**
+- [x] **Step 4: Run tests and verify pass**
 
 Run the Step 2 command. Expected: PASS.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add ModelBar/Integrations/Applications/LocalFiles ModelBarTests/Integrations/LocalUsageFilesTests.swift
@@ -257,7 +272,7 @@ git commit -m "feat: add shared local usage file helpers"
 - Discovery mapping: `.operational` and `.installedNoUsage` → status `.supported`, cached connection `.connected`; `.permissionDenied` → status `.needsPermission`, connection `.notConnected`; `.notInstalled` → status `.notDetected`, connection `.notConnected`. Include installation limitations in result limitations and evidence/sourceLocation from installation. For `.installedNoUsage`, limitation `"No Claude Code session files found yet."`.
 - `fetchUsage(from:to:)`: run extractor, cache issues, set connection `.connected`, return records filtered by `timestamp >= from && timestamp <= to`. On error: clear cached issues, set connection `.error`, rethrow. `lastSyncIssueSummaries` = `LocalUsageIssueSummaries.summaries(for: cachedIssues, integrationName: "Claude Code")`. Use lock-protected mutable cache like `OpenCodeAdapter`.
 
-- [ ] **Step 1: Write failing extractor tests**
+- [x] **Step 1: Write failing extractor tests**
 
 Add fixtures writing temp-home session files. Tests:
 - `parsesAssistantUsageIntoNormalizedRecord`: one assistant line with `sessionId: "s1"`, `requestId: "req-1"`, `cwd: "/work/ModelBar"`, `message.id: "msg-1"`, `model: "claude-sonnet-4-5"`, input 100, output 50, cache creation 20, cache read 30; assert all mapped fields, `.unknown`/nil cost, `source == .localFile`, `application == "claude-code"`, `integrationID == "claude-code"`, `sourceRecordID == "s1|req-1"`, `externalRequestID == "req-1"`, `collectedAt` fixed now.
@@ -268,12 +283,12 @@ Add fixtures writing temp-home session files. Tests:
 - `permissionDeniedStateWhenProjectsPathIsNotDirectory`: place regular file at `<configRoot>/projects`; discovery returns `.permissionDenied`.
 - `respectsClaudeConfigDirOverrideAndNestedProjects`: custom override root with project directory containing spaces/unicode returns `.operational` with that path as `sourceLocation`.
 
-- [ ] **Step 2: Run extractor tests and verify failure**
+- [x] **Step 2: Run extractor tests and verify failure**
 
 Run: `xcodebuild test -project ModelBar.xcodeproj -scheme ModelBar -destination 'platform=macOS' -derivedDataPath /tmp/ModelBarDD CODE_SIGNING_ALLOWED=NO -only-testing:ModelBarTests/ClaudeCodeUsageExtractorTests`
 Expected: FAIL (missing types).
 
-- [ ] **Step 3: Write failing adapter tests**
+- [x] **Step 3: Write failing adapter tests**
 
 Tests:
 - `identityMetadataCapabilitiesAndCredentialRequirement`: assert exact identity/metadata, capability booleans, sync participation true, `credentialRequirement == nil`, initial connection `.notConnected`, issue summaries `[]`.
@@ -282,16 +297,16 @@ Tests:
 - `fetchUsageFailureClearsIssuesAndSetsError`: not-installed adapter `fetchUsage` throws `.sourceUnavailable`; connection `.error`; issue summaries `[]`.
 - `sourceFilesRemainUnchangedAfterDiscoveryAndExtraction`: capture bytes and modification date of fixture files before and after `discover`/`fetchUsage`; assert identical.
 
-- [ ] **Step 4: Implement discovery, extractor, and adapter**
+- [x] **Step 4: Implement discovery, extractor, and adapter**
 
 Implement the interfaces and rules above in the three `ClaudeCode/` files. Keep parsing-only code free of filesystem access; adapter owns caching/locking.
 
-- [ ] **Step 5: Run both Claude Code test suites and verify pass**
+- [x] **Step 5: Run both Claude Code test suites and verify pass**
 
 Run: `xcodebuild test -project ModelBar.xcodeproj -scheme ModelBar -destination 'platform=macOS' -derivedDataPath /tmp/ModelBarDD CODE_SIGNING_ALLOWED=NO -only-testing:ModelBarTests/ClaudeCodeUsageExtractorTests -only-testing:ModelBarTests/ClaudeCodeAdapterTests`
 Expected: PASS.
 
-- [ ] **Step 6: Commit**
+- [x] **Step 6: Commit**
 
 ```bash
 git add ModelBar/Integrations/Applications/ClaudeCode ModelBarTests/Integrations/ClaudeCodeFixtures.swift ModelBarTests/Integrations/ClaudeCodeUsageExtractorTests.swift ModelBarTests/Integrations/ClaudeCodeAdapterTests.swift
@@ -344,7 +359,7 @@ git commit -m "feat: add Claude Code local integration"
 - Discovery mapping same as Task 2 (operational/installedNoUsage → `.supported`/`.connected`; permissionDenied → `.needsPermission`/`.notConnected`; notInstalled → `.notDetected`/`.notConnected`). For `.installedNoUsage`, limitation `"No Codex CLI session files found yet."`.
 - `fetchUsage(from:to:)` and issue summary caching/locking behave exactly like Task 2, using `integrationName: "Codex CLI"` in summaries.
 
-- [ ] **Step 1: Write failing extractor tests**
+- [x] **Step 1: Write failing extractor tests**
 
 Add fixtures writing temp-home rollout JSONL files. Tests:
 - `extractsCumulativeTokenDeltas`: fixture with `session_meta` (`id: "sess-1"`, `cwd: "/work/ModelBar"`), `turn_context` (`model: "gpt-5-codex"`), and two `event_msg` token_count events: total1 input 100/cached 40/output 30/reasoning 10, total2 input 160/cached 60/output 50/reasoning 20. Assert two records: first tokens 100/40/30/10, second deltas 60/20/20/10; model/project/session/sourceRecordID/application/integration/source and `.unknown` nil cost correct.
@@ -355,25 +370,25 @@ Add fixtures writing temp-home rollout JSONL files. Tests:
 - `installedNoUsageReturnsEmptyAndNotInstalledThrows` and `permissionDeniedWhenSessionsPathIsNotDirectory`.
 - `respectsCodexHomeOverrideAndNestedDateDirectories`: custom override with `sessions/2026/12/18/rollout-....jsonl` in a path with spaces returns `.operational` and correct location.
 
-- [ ] **Step 2: Run extractor tests and verify failure**
+- [x] **Step 2: Run extractor tests and verify failure**
 
 Run: `xcodebuild test -project ModelBar.xcodeproj -scheme ModelBar -destination 'platform=macOS' -derivedDataPath /tmp/ModelBarDD CODE_SIGNING_ALLOWED=NO -only-testing:ModelBarTests/CodexCLIUsageExtractorTests`
 Expected: FAIL (missing types).
 
-- [ ] **Step 3: Write failing adapter tests**
+- [x] **Step 3: Write failing adapter tests**
 
 Tests mirror Claude Code adapter tests: exact identity/metadata/capabilities/credential nil/sync participation; discovery state mapping; `fetchUsage` interval filtering + issue summaries exact text with `"Codex CLI"`; failure clears issues and sets `.error`; source files remain byte-identical and modification dates unchanged.
 
-- [ ] **Step 4: Implement discovery, extractor, and adapter**
+- [x] **Step 4: Implement discovery, extractor, and adapter**
 
 Implement in `CodexCLI/` per the rules above.
 
-- [ ] **Step 5: Run Codex CLI test suites and verify pass**
+- [x] **Step 5: Run Codex CLI test suites and verify pass**
 
 Run: `xcodebuild test -project ModelBar.xcodeproj -scheme ModelBar -destination 'platform=macOS' -derivedDataPath /tmp/ModelBarDD CODE_SIGNING_ALLOWED=NO -only-testing:ModelBarTests/CodexCLIUsageExtractorTests -only-testing:ModelBarTests/CodexCLIAdapterTests`
 Expected: PASS.
 
-- [ ] **Step 6: Commit**
+- [x] **Step 6: Commit**
 
 ```bash
 git add ModelBar/Integrations/Applications/CodexCLI ModelBarTests/Integrations/CodexCLIFixtures.swift ModelBarTests/Integrations/CodexCLIUsageExtractorTests.swift ModelBarTests/Integrations/CodexCLIAdapterTests.swift
@@ -410,7 +425,7 @@ git commit -m "feat: add Codex CLI local integration"
 - `discover()`: installed → `DiscoveryResult` status `.detected`, capabilities all false, limitations metadata limitations, evidence/sourceLocation from installation; not installed → `.notDetected`. Stores connection state `.notConnected`.
 - `fetchUsage(from:to:)` throws `CursorAdapterError.usageUnavailable` (sync never calls it because `participatesInUsageSync == false`).
 
-- [ ] **Step 1: Write failing tests in `CursorAdapterTests.swift`**
+- [x] **Step 1: Write failing tests in `CursorAdapterTests.swift`**
 
 Tests:
 - `detectsCursorAppBundleInInjectedApplicationDirectory`: temp dir containing `Cursor.app` directory → `.operational`, evidence `.applicationBundle(path:)`; path returned as sourceLocation.
@@ -420,20 +435,20 @@ Tests:
 - `adapterMapsInstalledToDetectedAndUninstalledToScan`: installed adapter `discover()` result status `.detected`; build an `Integration` from result and assert `IntegrationPresentation(...).state == .active` and badge text `"Detected"`; not-installed result status `.notDetected`; presentation state `.available`, action `.scan`, title `"Scan"`.
 - `fetchUsageThrowsUsageUnavailable`.
 
-- [ ] **Step 2: Run tests and verify failure**
+- [x] **Step 2: Run tests and verify failure**
 
 Run: `xcodebuild test -project ModelBar.xcodeproj -scheme ModelBar -destination 'platform=macOS' -derivedDataPath /tmp/ModelBarDD CODE_SIGNING_ALLOWED=NO -only-testing:ModelBarTests/CursorAdapterTests`
 Expected: FAIL (missing types).
 
-- [ ] **Step 3: Implement discovery and adapter**
+- [x] **Step 3: Implement discovery and adapter**
 
 Implement `CursorDiscovery.swift` and `CursorAdapter.swift` per rules above.
 
-- [ ] **Step 4: Run tests and verify pass**
+- [x] **Step 4: Run tests and verify pass**
 
 Run the Step 2 command. Expected: PASS.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add ModelBar/Integrations/Applications/Cursor ModelBarTests/Integrations/CursorAdapterTests.swift
@@ -452,7 +467,7 @@ git commit -m "feat: add Cursor detection integration"
 - Consumes: `OpenCodeAdapter`, `ClaudeCodeAdapter`, `CodexCLIAdapter`, `CursorAdapter`.
 - Produces: `MockIntegrationCatalog.productionRegistry` with four real adapters; mock registry unchanged (3 mock coding agents, no OpenCode).
 
-- [ ] **Step 1: Update production registry test first**
+- [x] **Step 1: Update production registry test first**
 
 Replace the existing production test body with:
 ```swift
@@ -470,7 +485,7 @@ Also assert `MockIntegrationCatalog.mockRegistry.adapters.count == 3` and all ar
 Run: `xcodebuild test -project ModelBar.xcodeproj -scheme ModelBar -destination 'platform=macOS' -derivedDataPath /tmp/ModelBarDD CODE_SIGNING_ALLOWED=NO -only-testing:ModelBarTests/MockIntegrationCatalogTests`
 Expected: FAIL (production registry has only OpenCode).
 
-- [ ] **Step 2: Update production registry**
+- [x] **Step 2: Update production registry**
 
 In `MockIntegrationCatalog.swift`:
 ```swift
@@ -485,11 +500,11 @@ static var productionRegistry: IntegrationRegistry {
 ```
 Update the doc comment to state production contains exactly the real coding-agent adapters; mocks remain UI-test fixtures. Leave `liveRegistry` as the existing mock+OpenCode test fixture unless a later task removes its sole test reference.
 
-- [ ] **Step 3: Run catalog tests and verify pass**
+- [x] **Step 3: Run catalog tests and verify pass**
 
 Run the Step 1 command. Expected: PASS.
 
-- [ ] **Step 4: Commit**
+- [x] **Step 4: Commit**
 
 ```bash
 git add ModelBar/Integrations/MockIntegrationCatalog.swift ModelBarTests/Integrations/MockIntegrationCatalogTests.swift
@@ -508,7 +523,7 @@ git commit -m "feat: register real coding-agent integrations"
 - Consumes: all adapters/discovery/extractors from Tasks 2–4, `AppModel`, `UsageRepository`, `IntegrationRepository`, existing presentation/scan behavior.
 - Produces: end-to-end proof that real local adapters flow through discovery → persistence → sync → detail data; generic source wording in detail.
 
-- [ ] **Step 1: Write failing wiring test**
+- [x] **Step 1: Write failing wiring test**
 
 Create a temp home fixture with:
 - `.claude/projects/Project With Space/session-1.jsonl` containing two assistant messages.
@@ -529,20 +544,20 @@ Test `refreshPersistsRealLocalAdaptersAndUpdatesInPlace`:
 Test `malformedLineSurfacesIssueSummaryWithoutFailingOtherAdapters`:
 - Add a malformed line to a Claude file while Codex fixture stays valid; refresh → Claude usage records still present, Claude integration limitations contain `"1 record(s) skipped or flagged during Claude Code extraction (malformed line)"`, Codex usage synced, `model.lastError == nil` (issues, not a sync failure).
 
-- [ ] **Step 2: Run wiring tests and verify failure**
+- [x] **Step 2: Run wiring tests and verify failure**
 
 Run: `xcodebuild test -project ModelBar.xcodeproj -scheme ModelBar -destination 'platform=macOS' -derivedDataPath /tmp/ModelBarDD CODE_SIGNING_ALLOWED=NO -only-testing:ModelBarTests/LocalIntegrationsSyncWiringTests`
 Expected: FAIL (missing adapters/fixtures until implementation tasks are complete; if run after Tasks 1–5, it should fail only on any uncovered wiring assertion).
 
-- [ ] **Step 3: Update detail source wording**
+- [x] **Step 3: Update detail source wording**
 
 In `IntegrationDetailView.swift`, change the status row label `"Database location"` to `"Source location"` and the data-information label `"Source database"` to `"Source location"` so file-based adapters (Claude Code, Codex CLI) are described accurately alongside OpenCode's database.
 
-- [ ] **Step 4: Run wiring tests and verify pass**
+- [x] **Step 4: Run wiring tests and verify pass**
 
 Run the Step 2 command. Expected: PASS.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add ModelBarTests/App/LocalIntegrationsSyncWiringTests.swift ModelBar/Features/Integrations/IntegrationDetailView.swift
@@ -556,7 +571,7 @@ git commit -m "test: cover local integration sync end to end"
 **Files:**
 - Modify: `ModelBar_INTEGRATIONS_PLAN.md` (check off completed steps and update the progress track after implementation if desired).
 
-- [ ] **Step 1: Run the full unit test suite**
+- [x] **Step 1: Run the full unit test suite**
 
 Run:
 ```bash
@@ -564,7 +579,7 @@ xcodebuild test -project ModelBar.xcodeproj -scheme ModelBar -destination 'platf
 ```
 Expected: `** TEST SUCCEEDED **` with all `ModelBarTests` cases passing.
 
-- [ ] **Step 2: Compile the UI-test target**
+- [x] **Step 2: Compile the UI-test target**
 
 Run:
 ```bash
@@ -572,15 +587,16 @@ xcodebuild build-for-testing -project ModelBar.xcodeproj -scheme ModelBar -desti
 ```
 Expected: `** TEST BUILD SUCCEEDED **`. UI test execution is not required unless local signing is configured; the UI-testing mock registry keeps UI tests hermetic.
 
-- [ ] **Step 3: Verify production behavior manually where tools are installed**
+- [x] **Step 3: Verify production behavior manually where tools are installed**
 
 On a machine with Claude Code, Codex CLI, or Cursor installed:
 - Open Integrations: uninstalled tools show **Scan**; clicking runs discovery and shows **Checking…**, then either **Detected** (if found) or **Scan again**.
 - Installed Claude Code/Codex CLI show **Detected**, open details with source location/last sync/usage, and refresh imports records without duplicating rows.
 - Cursor shows **Detected** when installed; detail explains detection-only limitations and shows no usage.
 - OpenCode continues to show schema-compatible real usage after the schema >= 64 fix.
+- Verification note: none of Claude Code, Codex CLI, or Cursor are installed on the verification machine, so manual UI verification was not applicable; automated fixture/wiring tests and the UI-test build cover the behavior.
 
-- [ ] **Step 4: Update the progress track and commit docs**
+- [x] **Step 4: Update the progress track and commit docs**
 
 Add a dated entry to the Progress Track summarizing implemented adapters and verification results, then:
 ```bash
