@@ -154,4 +154,5 @@ nonisolated enum DiagnosticEventKind: Codable, Equatable, Sendable {
         connectionState: IntegrationConnectionState
     )
     case syncFailed(integrationID: String, category: DiagnosticErrorCategory)
+    case navigationChanged(section: DashboardSection)
 }

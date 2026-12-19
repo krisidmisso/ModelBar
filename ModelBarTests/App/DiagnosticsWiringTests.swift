@@ -391,6 +391,48 @@ struct DiagnosticsWiringTests {
         #expect(FileManager.default.fileExists(atPath: eventsURL.path))
     }
 
+    @Test("Navigation changes are recorded only while logging is enabled")
+    func navigationEventsRespectLoggingSetting() async throws {
+        let testDatabase = try TestDatabase()
+        defer { testDatabase.destroy() }
+        let database = try await testDatabase.open()
+        let log = DiagnosticsLog.inMemory()
+        let adapter = DiagnosticsWiringAdapter(id: "stub")
+        let model = try makeModel(database: database, adapters: [adapter], diagnosticsLog: log)
+
+        model.recordNavigation(section: .integrations)
+        #expect(try log.events().isEmpty)
+
+        try await model.settingsStore.load()
+        let appState = AppState()
+        appState.onSectionChange = { [weak model] section in
+            model?.recordNavigation(section: section)
+        }
+        appState.select(section: .integrations)
+        appState.requestDashboard(section: .history)
+        let recorded = try log.events()
+        #expect(
+            recorded.map(\.kind)
+                == [
+                    .navigationChanged(section: .integrations),
+                    .navigationChanged(section: .history),
+                ]
+        )
+        #expect(!recorded.contains { event in
+            guard case .navigationChanged(let section) = event.kind else { return false }
+            return section.rawValue.contains("/")
+        })
+
+        let report = model.diagnosticsReport(generatedAt: Date(timeIntervalSince1970: 1_800_000_010))
+        #expect(report.contains("navigationChanged section=integrations"))
+        #expect(report.contains("navigationChanged section=history"))
+        #expect(!report.contains("/Users/alice"))
+
+        await model.setDiagnosticLoggingEnabled(false)
+        model.recordNavigation(section: .settings)
+        #expect(try log.events().isEmpty)
+    }
+
     @Test("Started model records app launch event")
     func startRecordsAppLaunch() async throws {
         let testDatabase = try TestDatabase()

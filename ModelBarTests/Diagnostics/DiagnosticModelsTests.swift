@@ -88,6 +88,10 @@ struct DiagnosticModelsTests {
                 timestamp: timestamp,
                 kind: .syncFailed(integrationID: "claude-code", category: .readFailed)
             ),
+            DiagnosticEvent(
+                timestamp: timestamp,
+                kind: .navigationChanged(section: .settings)
+            ),
         ]
         let data = try JSONEncoder().encode(events)
         let decoded = try JSONDecoder().decode([DiagnosticEvent].self, from: data)

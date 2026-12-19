@@ -30,7 +30,7 @@ struct DashboardView: View {
             get: { appState.selectedSection },
             set: { newValue in
                 if let newValue {
-                    appState.selectedSection = newValue
+                    appState.select(section: newValue)
                 }
             }
         )

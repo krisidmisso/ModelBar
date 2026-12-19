@@ -217,6 +217,8 @@ nonisolated enum DiagnosticsReportBuilder {
             return [base] + safeSummaries.map { "    issue: \($0)" }
         case .syncFailed(let integrationID, let category):
             return ["\(prefix)syncFailed integration=\(integrationID) category=\(category.rawValue)"]
+        case .navigationChanged(let section):
+            return ["\(prefix)navigationChanged section=\(section.rawValue)"]
         }
     }
 

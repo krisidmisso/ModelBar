@@ -161,6 +161,10 @@ struct DiagnosticsReportTests {
                     timestamp: fixedDate("2026-12-19T13:44:07Z"),
                     kind: .refreshFailed(category: .unsupportedSchema)
                 ),
+                DiagnosticEvent(
+                    timestamp: fixedDate("2026-12-19T13:44:08Z"),
+                    kind: .navigationChanged(section: .settings)
+                ),
             ]
         )
 
@@ -183,6 +187,7 @@ struct DiagnosticsReportTests {
         #expect(report.contains("syncCompleted integration=claude-code inserted=0 updated=0 connection=connected issues=none"))
         #expect(report.contains("syncFailed integration=codex-cli category=queryFailed"))
         #expect(report.contains("refreshFailed category=unsupportedSchema"))
+        #expect(report.contains("2026-12-19T13:44:08Z navigationChanged section=settings"))
     }
 
     @Test("Disabled logging omits events and empty logs show notes")

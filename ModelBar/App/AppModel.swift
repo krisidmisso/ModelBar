@@ -370,6 +370,14 @@ final class AppModel {
         }
     }
 
+    /// Records a safe section-level navigation event while diagnostics are on.
+    /// Skipped until persisted settings load so a saved-off log is never
+    /// written to during app startup.
+    func recordNavigation(section: DashboardSection) {
+        guard settingsStore.isLoaded else { return }
+        recordDiagnostic(.navigationChanged(section: section))
+    }
+
     private func recordDiagnostic(_ kind: DiagnosticEventKind) {
         guard settings.diagnosticLogEnabled else { return }
         try? diagnosticsLog.append(DiagnosticEvent(kind: kind))
