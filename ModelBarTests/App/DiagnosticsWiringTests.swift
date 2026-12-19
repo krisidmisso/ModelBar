@@ -362,6 +362,35 @@ struct DiagnosticsWiringTests {
         #expect(report.contains("  (no events recorded)"))
     }
 
+    @Test("Clear failure after disabling logging reports the clear error")
+    func clearFailureAfterDisablingReportsClearError() async throws {
+        let root = try diagnosticsTempDirectory()
+        defer {
+            try? FileManager.default.setAttributes(
+                [.posixPermissions: 0o755],
+                ofItemAtPath: root.path
+            )
+            try? FileManager.default.removeItem(at: root)
+        }
+        let testDatabase = try TestDatabase()
+        defer { testDatabase.destroy() }
+        let database = try await testDatabase.open()
+        let eventsURL = root.appendingPathComponent("events.jsonl")
+        let log = DiagnosticsLog(fileURL: eventsURL)
+        try log.append(DiagnosticEvent(kind: .refreshStarted))
+        try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: root.path)
+        let adapter = DiagnosticsWiringAdapter(id: "stub")
+        let model = try makeModel(database: database, adapters: [adapter], diagnosticsLog: log)
+
+        await model.setDiagnosticLoggingEnabled(false)
+
+        #expect(!model.settings.diagnosticLogEnabled)
+        let persisted = try await SettingsRepository(database: database).load()
+        #expect(!persisted.diagnosticLogEnabled)
+        #expect(model.lastError == "Could not clear diagnostic log.")
+        #expect(FileManager.default.fileExists(atPath: eventsURL.path))
+    }
+
     @Test("Started model records app launch event")
     func startRecordsAppLaunch() async throws {
         let testDatabase = try TestDatabase()

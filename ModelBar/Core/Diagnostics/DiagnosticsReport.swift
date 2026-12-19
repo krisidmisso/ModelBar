@@ -5,7 +5,7 @@ nonisolated enum DiagnosticSanitizer {
     static let maxIssueSummaryLength = 200
 
     private static let summaryPattern =
-        #"^\d+ record\(s\) skipped or flagged during [A-Za-z0-9 .-]+ extraction \([a-z ]+\)$"#
+        #"^\d+ (?:record|session)\(s\) skipped or flagged during [A-Za-z0-9 .-]+ extraction \([A-Za-z ]+\)$"#
 
     static func safeIssueSummaries(_ summaries: [String]) -> [String] {
         summaries.filter { summary in

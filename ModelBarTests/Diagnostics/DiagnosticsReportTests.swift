@@ -216,6 +216,8 @@ struct DiagnosticsReportTests {
     @Test("Report sanitizes issue summaries defensively")
     func reportSanitizesIssueSummariesDefensively() {
         let safe = "1 record(s) skipped or flagged during Claude Code extraction (malformed line)"
+        let safeOpenCode =
+            "2 session(s) skipped or flagged during OpenCode extraction (missing session ID)"
         let input = DiagnosticsReportInput(
             generatedAt: fixedDate("2026-12-19T13:45:00Z"),
             environment: sampleEnvironment(),
@@ -228,7 +230,7 @@ struct DiagnosticsReportTests {
                         integrationID: "claude-code",
                         inserted: 1,
                         updated: 0,
-                        issueSummaries: ["/Users/alice/secret", safe],
+                        issueSummaries: ["/Users/alice/secret", safe, safeOpenCode],
                         connectionState: .connected
                     )
                 )
@@ -238,8 +240,23 @@ struct DiagnosticsReportTests {
         let report = DiagnosticsReportBuilder.report(for: input)
 
         #expect(report.contains("    issue: \(safe)"))
+        #expect(report.contains("    issue: \(safeOpenCode)"))
         #expect(!report.contains("/Users/alice"))
         #expect(!report.contains("issues=none"))
+    }
+
+    @Test("Sanitizer accepts safe OpenCode session summaries")
+    func sanitizerAcceptsOpenCodeSessionSummaries() {
+        let summaries = [
+            "1 session(s) skipped or flagged during OpenCode extraction (missing session ID)",
+            "2 session(s) skipped or flagged during OpenCode extraction (missing timestamp)",
+            "3 session(s) skipped or flagged during OpenCode extraction (invalid token count)",
+            "4 session(s) skipped or flagged during OpenCode extraction (missing token data)",
+            "5 session(s) skipped or flagged during OpenCode extraction (invalid cost)",
+            "6 session(s) skipped or flagged during OpenCode extraction (unparseable model metadata)",
+        ]
+
+        #expect(DiagnosticSanitizer.safeIssueSummaries(summaries) == summaries)
     }
 
     @Test("Sanitizer rejects paths, multiline, and overlong summaries")

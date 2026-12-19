@@ -345,14 +345,20 @@ final class AppModel {
         updated.diagnosticLogEnabled = enabled
         do {
             try await settingsStore.save(updated)
-            if !enabled {
-                try diagnosticsLog.clear()
-            }
-            scheduler?.update(policy: RefreshPolicy(settings: updated))
-            lastError = nil
         } catch {
             lastError = "Could not save settings: \(error.localizedDescription)"
+            return
         }
+        scheduler?.update(policy: RefreshPolicy(settings: updated))
+        if !enabled {
+            do {
+                try diagnosticsLog.clear()
+            } catch {
+                lastError = "Could not clear diagnostic log."
+                return
+            }
+        }
+        lastError = nil
     }
 
     func clearDiagnosticLog() {
