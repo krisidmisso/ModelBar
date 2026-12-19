@@ -33,7 +33,7 @@ struct IntegrationDetailView: View {
                 LabeledContent("Status") { IntegrationStatusBadge(status: integration.status) }
                 LabeledContent("Connection") { Text(connectionLabel(for: integration)) }
                 if let sourceLocation = integration.metadata.sourceLocation {
-                    LabeledContent("Database location") {
+                    LabeledContent("Source location") {
                         Text(sourceLocation)
                             .textSelection(.enabled)
                     }
@@ -105,7 +105,7 @@ struct IntegrationDetailView: View {
             }
 
             Section("Data information") {
-                LabeledContent("Source database") {
+                LabeledContent("Source location") {
                     Text(integration.metadata.sourceLocation ?? integration.metadata.dataSources.joined(separator: ", ").ifEmpty("Unknown"))
                 }
                 if !integration.metadata.dataSources.isEmpty {
