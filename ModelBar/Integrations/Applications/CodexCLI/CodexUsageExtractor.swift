@@ -100,8 +100,7 @@ nonisolated struct CodexCLIUsageExtractor: Sendable {
                     }
                 case "event_msg":
                     guard let payload,
-                          (payload["type"] as? String) == "token_count",
-                          let info = payload["info"] as? [String: Any] else {
+                          (payload["type"] as? String) == "token_count" else {
                         continue
                     }
                     guard let timestampText = trimmedNonEmpty(root["timestamp"] as? String),
@@ -114,6 +113,12 @@ nonisolated struct CodexCLIUsageExtractor: Sendable {
                     guard let resolvedSessionID = trimmedNonEmpty(sessionID ?? fallbackSessionID) else {
                         issues.append(
                             LocalUsageIssue(fileName: fileName, line: lineNumber, reason: .missingIdentifier)
+                        )
+                        continue
+                    }
+                    guard let info = nonNull(payload["info"]) as? [String: Any] else {
+                        issues.append(
+                            LocalUsageIssue(fileName: fileName, line: lineNumber, reason: .missingTokenData)
                         )
                         continue
                     }

@@ -120,6 +120,42 @@ struct CodexCLIUsageExtractorTests {
         #expect(record.sourceRecordID == "sess-1|last:\(CodexCLITestClock.t1):10:2:5:1")
     }
 
+    @Test("Token count events with missing, null, or non-object info report missing token data")
+    func tokenCountWithMissingOrInvalidInfoReportsMissingTokenData() throws {
+        let fixture = try CodexCLIFixture()
+        defer { fixture.destroy() }
+        try fixture.writeSession(lines: [
+            CodexCLIFixtureLines.sessionMeta(),
+            CodexCLIFixtureLines.turnContext(),
+            CodexCLIFixtureLines.tokenCount(
+                timestamp: CodexCLITestClock.t1,
+                total: CodexCLIFixtureLines.usage()
+            ),
+            CodexCLIFixtureLines.eventMsg(
+                timestamp: CodexCLITestClock.t2,
+                payload: ["type": "token_count"]
+            ),
+            CodexCLIFixtureLines.eventMsg(
+                timestamp: CodexCLITestClock.t2,
+                payload: ["type": "token_count", "info": NSNull()]
+            ),
+            CodexCLIFixtureLines.eventMsg(
+                timestamp: CodexCLITestClock.t2,
+                payload: ["type": "token_count", "info": "not-an-object"]
+            ),
+        ])
+
+        let result = try fixture.extractor().extract(now: CodexCLITestClock.now)
+
+        #expect(result.records.count == 1)
+        #expect(result.records.first?.sourceRecordID == "sess-1|total:100:40:30:10")
+        #expect(result.issues == [
+            LocalUsageIssue(fileName: "rollout-test.jsonl", line: 4, reason: .missingTokenData),
+            LocalUsageIssue(fileName: "rollout-test.jsonl", line: 5, reason: .missingTokenData),
+            LocalUsageIssue(fileName: "rollout-test.jsonl", line: 6, reason: .missingTokenData),
+        ])
+    }
+
     @Test("Reports malformed, missing timestamp, missing fields, negative delta, and invalid values")
     func reportsMalformedMissingTimestampMissingFieldsNegativeDeltaAndInvalidValues() throws {
         let fixture = try CodexCLIFixture()
