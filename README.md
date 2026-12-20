@@ -29,6 +29,12 @@ It uses local SQLite storage and mock/sample data only — no real provider inte
 xcodebuild test -project ModelBar.xcodeproj -scheme ModelBar -destination 'platform=macOS' \
   -derivedDataPath /tmp/ModelBarDD CODE_SIGNING_ALLOWED=NO -only-testing:ModelBarTests
 
+# Unit tests against the Release configuration
+# (Release builds without testability, so the test build must opt in)
+xcodebuild test -project ModelBar.xcodeproj -scheme ModelBar -configuration Release \
+  -destination 'platform=macOS' -derivedDataPath /tmp/ModelBarDD CODE_SIGNING_ALLOWED=NO \
+  ENABLE_TESTABILITY=YES -only-testing:ModelBarTests -skip-testing:ModelBarUITests
+
 # UI tests (requires signing)
 xcodebuild test -project ModelBar.xcodeproj -scheme ModelBar -destination 'platform=macOS' \
   -derivedDataPath /tmp/ModelBarDD -only-testing:ModelBarUITests
@@ -36,14 +42,26 @@ xcodebuild test -project ModelBar.xcodeproj -scheme ModelBar -destination 'platf
 
 ## Releases
 
-Push a version tag such as `v1.2.3` to run the macOS release workflow. It runs the Release configuration tests, builds the app, and attaches `ModelBar-v1.2.3-macOS.zip` to a GitHub Release with generated release notes:
+Push a version tag such as `v1.2.3` to run the macOS release workflow:
 
 ```bash
 git tag v1.2.3
 git push origin v1.2.3
 ```
 
-The app ZIP is unsigned and not notarized. macOS may require users to approve opening it in Privacy & Security settings.
+The workflow runs the unit tests in the Release configuration, then builds, ad-hoc signs, and packages one DMG per architecture and attaches them to a GitHub Release with generated release notes:
+
+- `ModelBar-v1.2.3-arm64.dmg` — Apple silicon
+- `ModelBar-v1.2.3-x86_64.dmg` — Intel
+- `ModelBar-v1.2.3-<arch>.dmg.sha256` — checksums
+
+The app is not signed with a Developer ID and is not notarized, so macOS asks the user to approve it on first launch: right-click (or Control-click) `ModelBar` in Applications and choose **Open**. If macOS reports the app is damaged, run:
+
+```bash
+xattr -dr com.apple.quarantine /Applications/ModelBar.app
+```
+
+An existing tag can be re-released from the Actions tab (`workflow_dispatch`); artifacts are overwritten rather than duplicated.
 
 ## Notes
 
