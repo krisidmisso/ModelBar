@@ -22,6 +22,13 @@ nonisolated enum AccessibilityID {
     static let budgetsEmpty = "budgets.empty"
     static let settingsRefreshNow = "settings.refreshNow"
     static let settingsUsageCount = "settings.usageCount"
+    static let settingsDiagnosticsToggle = "settings.diagnostics.toggle"
+    static let settingsDiagnosticsExport = "settings.diagnostics.export"
+    static let settingsDiagnosticsClear = "settings.diagnostics.clear"
+    static let diagnosticsPreviewReport = "diagnostics.preview.report"
+    static let diagnosticsCopy = "diagnostics.preview.copy"
+    static let diagnosticsSave = "diagnostics.preview.save"
+    static let diagnosticsCancel = "diagnostics.preview.cancel"
 
     static func integrationRow(_ integrationID: String) -> String {
         "integration.\(integrationID)"

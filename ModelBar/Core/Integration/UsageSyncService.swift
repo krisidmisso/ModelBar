@@ -12,6 +12,19 @@ nonisolated struct UsageSyncFailure: Equatable, Sendable {
     let integrationID: String
     let message: String
     let connectionState: IntegrationConnectionState
+    let errorCategory: DiagnosticErrorCategory
+
+    init(
+        integrationID: String,
+        message: String,
+        connectionState: IntegrationConnectionState,
+        errorCategory: DiagnosticErrorCategory = .unknown
+    ) {
+        self.integrationID = integrationID
+        self.message = message
+        self.connectionState = connectionState
+        self.errorCategory = errorCategory
+    }
 }
 
 nonisolated struct UsageSyncResult: Equatable, Sendable {
@@ -53,7 +66,8 @@ nonisolated struct UsageSyncService: Sendable {
                     UsageSyncFailure(
                         integrationID: adapter.id,
                         message: error.localizedDescription,
-                        connectionState: adapter.defaultConnectionState
+                        connectionState: adapter.defaultConnectionState,
+                        errorCategory: DiagnosticErrorClassifier.category(for: error)
                     )
                 )
             }

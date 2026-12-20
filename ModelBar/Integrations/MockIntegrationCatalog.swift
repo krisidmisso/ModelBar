@@ -1,11 +1,11 @@
 import Foundation
 
 /// The curated mock catalog for the coding agents ModelBar tracks: Cursor,
-/// Claude Code, and Codex CLI. The real `OpenCodeAdapter` is added by the live
-/// registry alongside these mocks.
+/// Claude Code, and Codex CLI.
 ///
 /// Mock adapters are sample data only: they perform no real discovery, read
-/// no real usage files, and hold no credentials.
+/// no real usage files, and hold no credentials. They remain UI-test and
+/// fixture-only; the production registry contains only real adapters.
 nonisolated enum MockIntegrationCatalog {
 
     /// Definitions are time-independent: each usage sample stores an age in
@@ -37,10 +37,15 @@ nonisolated enum MockIntegrationCatalog {
         return try IntegrationRegistry(adapters: liveAdapters)
     }
 
-    /// Production registry: only real adapters that can actually detect or
-    /// connect to an integration. Mock catalog entries never reach the app's
-    /// integration list.
+    /// Production registry: exactly the real coding-agent adapters that can
+    /// detect or connect to an integration. Mock catalog entries remain
+    /// UI-test fixtures and never reach the app's integration list.
     static var productionRegistry: IntegrationRegistry {
-        try! IntegrationRegistry(adapters: [OpenCodeAdapter()])
+        try! IntegrationRegistry(adapters: [
+            OpenCodeAdapter(),
+            ClaudeCodeAdapter(),
+            CodexCLIAdapter(),
+            CursorAdapter(),
+        ])
     }
 }

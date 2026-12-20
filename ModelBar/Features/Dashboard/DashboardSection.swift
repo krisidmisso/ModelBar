@@ -4,7 +4,7 @@ import Foundation
 ///
 /// Integrations is a single section that groups providers, applications, and
 /// agents so the menu stays compact while categories remain distinct.
-nonisolated enum DashboardSection: String, CaseIterable, Identifiable, Hashable, Sendable {
+nonisolated enum DashboardSection: String, CaseIterable, Identifiable, Hashable, Codable, Sendable {
     case overview
     case integrations
     case history

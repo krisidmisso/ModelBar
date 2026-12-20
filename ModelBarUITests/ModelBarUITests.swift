@@ -18,6 +18,13 @@ final class ModelBarUITests: XCTestCase {
         static let historyList = "history.list"
         static let budgetsEmpty = "budgets.empty"
         static let settingsRefreshNow = "settings.refreshNow"
+        static let settingsDiagnosticsToggle = "settings.diagnostics.toggle"
+        static let settingsDiagnosticsExport = "settings.diagnostics.export"
+        static let settingsDiagnosticsClear = "settings.diagnostics.clear"
+        static let diagnosticsPreviewReport = "diagnostics.preview.report"
+        static let diagnosticsCopy = "diagnostics.preview.copy"
+        static let diagnosticsSave = "diagnostics.preview.save"
+        static let diagnosticsCancel = "diagnostics.preview.cancel"
         static func integrationRow(_ id: String) -> String { "integration.\(id)" }
         static func integrationStatus(_ id: String) -> String { "integration.\(id).status" }
         static func integrationAction(_ id: String) -> String { "integration.\(id).action" }
@@ -152,6 +159,31 @@ final class ModelBarUITests: XCTestCase {
             app.buttons[ID.settingsRefreshNow].waitForExistence(timeout: 10),
             "Settings should expose the manual refresh action"
         )
+        XCTAssertTrue(
+            element(ID.settingsDiagnosticsToggle, in: app).waitForExistence(timeout: 10),
+            "Settings should expose the diagnostics logging toggle"
+        )
+        XCTAssertTrue(
+            element(ID.settingsDiagnosticsExport, in: app).waitForExistence(timeout: 10),
+            "Settings should expose diagnostics export"
+        )
+        XCTAssertTrue(
+            element(ID.settingsDiagnosticsClear, in: app).waitForExistence(timeout: 10),
+            "Settings should expose clearing the diagnostic log"
+        )
+
+        let exportButton = element(ID.settingsDiagnosticsExport, in: app)
+        XCTAssertTrue(exportButton.isHittable, "Diagnostics export should be clickable")
+        exportButton.click()
+
+        let preview = element(ID.diagnosticsPreviewReport, in: app)
+        XCTAssertTrue(
+            preview.waitForExistence(timeout: 10),
+            "Export should show the diagnostics report preview before saving"
+        )
+        let cancel = element(ID.diagnosticsCancel, in: app)
+        XCTAssertTrue(cancel.waitForExistence(timeout: 10), "Preview should offer Cancel")
+        cancel.click()
     }
 
     @MainActor

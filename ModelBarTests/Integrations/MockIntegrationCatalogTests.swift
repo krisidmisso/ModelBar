@@ -104,8 +104,12 @@ struct MockIntegrationCatalogTests {
     func productionRegistryContainsOnlyRealIntegrations() {
         let production = MockIntegrationCatalog.productionRegistry
 
-        #expect(production.adapters.map(\.id) == ["opencode"])
-        #expect(production.adapters.first is OpenCodeAdapter)
+        #expect(production.adapters.map(\.id) == ["claude-code", "codex-cli", "cursor", "opencode"])
+        #expect(production.adapters.allSatisfy { !($0 is MockIntegrationAdapter) })
+        #expect(production.adapters.first { $0.id == "opencode" } is OpenCodeAdapter)
+        #expect(production.adapters.first { $0.id == "claude-code" } is ClaudeCodeAdapter)
+        #expect(production.adapters.first { $0.id == "codex-cli" } is CodexCLIAdapter)
+        #expect(production.adapters.first { $0.id == "cursor" } is CursorAdapter)
     }
 
     @Test("Mock registry contains no OpenCode adapter")
@@ -113,6 +117,7 @@ struct MockIntegrationCatalogTests {
         let mock = MockIntegrationCatalog.mockRegistry
 
         #expect(mock.adapters.count == 3)
+        #expect(mock.adapters.allSatisfy { $0 is MockIntegrationAdapter })
         #expect(!mock.adapters.contains { $0.id == "opencode" })
     }
 

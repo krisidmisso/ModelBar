@@ -5,6 +5,7 @@ struct SettingsView: View {
 
     @State private var confirmingResetSampleData = false
     @State private var confirmingDeleteUsage = false
+    @State private var diagnosticsPreview: DiagnosticsPreview?
 
     var body: some View {
         Form {
@@ -58,6 +59,27 @@ struct SettingsView: View {
                     confirmingDeleteUsage = true
                 }
             }
+
+            Section("Diagnostics") {
+                Toggle("Save diagnostic log on this Mac", isOn: diagnosticLogEnabled)
+                    .accessibilityIdentifier(AccessibilityID.settingsDiagnosticsToggle)
+
+                Text(
+                    "Stored only on this Mac. Never includes transcripts, credentials, usage records, or full file paths. Reports are shared only when you export them."
+                )
+                .font(.caption)
+                .foregroundStyle(.secondary)
+
+                Button("Export Diagnostics…") {
+                    diagnosticsPreview = model.makeDiagnosticsPreview()
+                }
+                .accessibilityIdentifier(AccessibilityID.settingsDiagnosticsExport)
+
+                Button("Clear Diagnostic Log") {
+                    model.clearDiagnosticLog()
+                }
+                .accessibilityIdentifier(AccessibilityID.settingsDiagnosticsClear)
+            }
         }
         .formStyle(.grouped)
         .padding()
@@ -79,6 +101,21 @@ struct SettingsView: View {
         } message: {
             Text("Removes every usage record. Budgets and settings are kept, and deleted data will not be reseeded.")
         }
+        .sheet(item: $diagnosticsPreview) { preview in
+            DiagnosticsPreviewSheet(
+                report: preview.report,
+                fileName: preview.fileName
+            )
+        }
+    }
+
+    private var diagnosticLogEnabled: Binding<Bool> {
+        Binding(
+            get: { model.settings.diagnosticLogEnabled },
+            set: { value in
+                Task { await model.setDiagnosticLoggingEnabled(value) }
+            }
+        )
     }
 
     private var refreshInterval: Binding<RefreshInterval> {
