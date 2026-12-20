@@ -156,8 +156,14 @@ struct OpenCodeAdapterTests {
         #expect(adapter.lastSyncIssueSummaries == [])
         #expect(adapter.lastExtractionIssues == [])
 
-        let afterSession = try await adapter.fetchUsage(
+        let atSessionUpdate = try await adapter.fetchUsage(
             from: Date(timeIntervalSince1970: 1_700_000_001),
+            to: Date(timeIntervalSince1970: 1_700_000_001)
+        )
+        #expect(atSessionUpdate.count == 1)
+
+        let afterSession = try await adapter.fetchUsage(
+            from: Date(timeIntervalSince1970: 1_700_000_002),
             to: .distantFuture
         )
         #expect(afterSession == [])
