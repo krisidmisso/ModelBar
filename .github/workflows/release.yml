@@ -40,6 +40,11 @@ jobs:
             git ls-remote --tags origin | sed -E 's#.*refs/tags/##; s#\^\{\}$##' | sort -u | sed 's/^/  /'
             exit 1
           fi
+          # Keep the packaging scripts from the workflow's ref: a dispatch may
+          # release a tag created before these scripts existed.
+          mkdir -p "$RUNNER_TEMP"
+          rm -rf "$RUNNER_TEMP/release-scripts"
+          cp -R scripts "$RUNNER_TEMP/release-scripts"
           git fetch --depth=1 origin "refs/tags/$TAG"
           git checkout --detach FETCH_HEAD
           echo "TAG=$TAG" >> "$GITHUB_ENV"
@@ -66,14 +71,15 @@ jobs:
             MARKETING_VERSION="$VERSION" \
             CURRENT_PROJECT_VERSION="$GITHUB_RUN_NUMBER"
 
-      - name: Build, sign, and package per-architecture DMGs
+      - name: Build, sign, and package per-architecture ZIPs
         run: |
           set -euo pipefail
 
           for ARCH in arm64 x86_64; do
             DERIVED_DATA="$RUNNER_TEMP/DerivedData-$ARCH"
-            STAGE="$RUNNER_TEMP/dmg-$ARCH"
-            DMG="ModelBar-${TAG}-${ARCH}.dmg"
+            STAGE="$RUNNER_TEMP/zip-$ARCH"
+            BUNDLE_DIR="$STAGE/ModelBar-${TAG}-${ARCH}"
+            ZIP="ModelBar-${TAG}-${ARCH}.zip"
 
             xcodebuild build \
               -project ModelBar.xcodeproj \
@@ -96,43 +102,54 @@ jobs:
               "$APP/Contents/Info.plist" | grep -qx "$GITHUB_RUN_NUMBER"
 
             # Ad-hoc signature so the bundle is well formed (Info.plist bound).
-            # This is not a Developer ID signature: Gatekeeper still asks the
-            # user to approve the app on first launch.
+            # This is not a Developer ID signature; the install script clears
+            # the quarantine flag so the app can launch without Gatekeeper.
             codesign --force --sign - "$APP"
             codesign --verify --deep --strict "$APP"
 
             rm -rf "$STAGE"
-            mkdir -p "$STAGE"
-            ditto "$APP" "$STAGE/ModelBar.app"
-            ln -s /Applications "$STAGE/Applications"
+            mkdir -p "$BUNDLE_DIR"
+            ditto "$APP" "$BUNDLE_DIR/ModelBar.app"
+            install -m 755 "$RUNNER_TEMP/release-scripts/install.sh" \
+              "$BUNDLE_DIR/install.sh"
+            install -m 755 "$RUNNER_TEMP/release-scripts/uninstall.sh" \
+              "$BUNDLE_DIR/uninstall.sh"
             {
               echo "ModelBar ${VERSION} (${ARCH})"
               echo
-              echo "1. Drag ModelBar.app onto the Applications folder."
-              echo "2. ModelBar is not notarized by Apple. On first launch:"
-              echo "   - Right-click (or Control-click) ModelBar in Applications,"
-              echo "     choose Open, then confirm Open."
-              echo "   - If macOS reports the app is damaged, run:"
-              echo "     xattr -dr com.apple.quarantine /Applications/ModelBar.app"
-              echo "3. ModelBar appears in the menu bar; it has no Dock icon."
+              echo "1. Open Terminal in this folder (for example: type 'cd ',"
+              echo "   drag this folder into Terminal, then press Return)."
+              echo "2. Run:"
+              echo "     ./install.sh"
+              echo "   If Terminal says 'permission denied', run: bash install.sh"
+              echo "3. ModelBar appears in the menu bar; click the chart icon to"
+              echo "   open it. The app has no Dock icon."
+              echo
+              echo "The app is ad-hoc signed and not notarized by Apple."
+              echo "install.sh removes the macOS quarantine flag from this copy"
+              echo "before installing it, so no Gatekeeper approval is needed."
+              echo
+              echo "To uninstall later, run from this folder:"
+              echo "     ./uninstall.sh"
+              echo "Keep this folder if you want to uninstall later."
               echo
               echo "This build runs on ${ARCH}."
-            } > "$STAGE/INSTALL.txt"
+            } > "$BUNDLE_DIR/INSTALL.txt"
 
-            hdiutil create \
-              -volname "ModelBar ${VERSION} (${ARCH})" \
-              -srcfolder "$STAGE" \
-              -ov \
-              -format UDZO \
-              "$DMG"
-            hdiutil verify "$DMG"
-            shasum -a 256 "$DMG" > "$DMG.sha256"
+            ditto -c -k --keepParent --norsrc --noextattr "$BUNDLE_DIR" "$ZIP"
+            shasum -a 256 "$ZIP" > "$ZIP.sha256"
           done
 
       - name: Publish GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release view "$TAG" >/dev/null 2>&1 \
-            || gh release create "$TAG" --title "ModelBar $TAG" --generate-notes
-          gh release upload "$TAG" ModelBar-*.dmg ModelBar-*.dmg.sha256 --clobber
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            for asset in $(gh release view "$TAG" --json assets --jq '.assets[].name' \
+              | grep -E '\.dmg(\.sha256)?$' || true); do
+              gh release delete-asset "$TAG" "$asset" --yes
+            done
+          else
+            gh release create "$TAG" --title "ModelBar $TAG" --generate-notes
+          fi
+          gh release upload "$TAG" ModelBar-*.zip ModelBar-*.zip.sha256 --clobber

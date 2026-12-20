@@ -49,17 +49,19 @@ git tag v1.2.3
 git push origin v1.2.3
 ```
 
-The workflow runs the unit tests in the Release configuration, then builds, ad-hoc signs, and packages one DMG per architecture and attaches them to a GitHub Release with generated release notes:
+The workflow runs the unit tests in the Release configuration, then builds, ad-hoc signs, and packages one ZIP per architecture and attaches them to a GitHub Release with generated release notes:
 
-- `ModelBar-v1.2.3-arm64.dmg` — Apple silicon
-- `ModelBar-v1.2.3-x86_64.dmg` — Intel
-- `ModelBar-v1.2.3-<arch>.dmg.sha256` — checksums
+- `ModelBar-v1.2.3-arm64.zip` — Apple silicon
+- `ModelBar-v1.2.3-x86_64.zip` — Intel
+- `ModelBar-v1.2.3-<arch>.zip.sha256` — checksums
 
-The app is not signed with a Developer ID and is not notarized, so macOS asks the user to approve it on first launch: right-click (or Control-click) `ModelBar` in Applications and choose **Open**. If macOS reports the app is damaged, run:
+Each ZIP contains `ModelBar.app`, `install.sh`, `uninstall.sh`, and `INSTALL.txt`. Unzip it, open Terminal in the unzipped folder, and run:
 
 ```bash
-xattr -dr com.apple.quarantine /Applications/ModelBar.app
+./install.sh
 ```
+
+The installer checks the build matches the Mac's architecture, removes the quarantine flag from the ad-hoc signed app (not notarized), copies it to `/Applications`, and opens it. To remove the app, local data, preferences, and saved Keychain credentials later, run `./uninstall.sh` from the same folder.
 
 An existing tag can be re-released from the Actions tab (`workflow_dispatch`); artifacts are overwritten rather than duplicated.
 
