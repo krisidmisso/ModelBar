@@ -4,51 +4,122 @@ on:
   push:
     tags:
       - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Existing tag to release (e.g. v1.2.3)"
+        required: true
 
 permissions:
   contents: write
 
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
   release:
     runs-on: macos-26
+    timeout-minutes: 60
     steps:
       - name: Check out source
         uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag || github.ref_name }}
 
-      - name: Test release configuration
+      - name: Pin Xcode
+        run: sudo xcode-select -s /Applications/Xcode_26.6.app/Contents/Developer
+
+      - name: Resolve version
         run: |
-          VERSION="${GITHUB_REF_NAME#v}"
+          TAG="${{ inputs.tag || github.ref_name }}"
+          echo "TAG=$TAG" >> "$GITHUB_ENV"
+          echo "VERSION=${TAG#v}" >> "$GITHUB_ENV"
+
+      # The Release configuration builds without testability, so the test
+      # build has to opt in explicitly; the packaged app never inherits it.
+      - name: Test Release configuration
+        run: |
           xcodebuild test \
             -project ModelBar.xcodeproj \
             -scheme ModelBar \
             -configuration Release \
             -destination 'platform=macOS' \
-            -derivedDataPath "$RUNNER_TEMP/DerivedData" \
+            -derivedDataPath "$RUNNER_TEMP/TestDerivedData" \
             -only-testing:ModelBarTests \
+            -skip-testing:ModelBarUITests \
             CODE_SIGNING_ALLOWED=NO \
-            MARKETING_VERSION="$VERSION"
+            ENABLE_TESTABILITY=YES \
+            MARKETING_VERSION="$VERSION" \
+            CURRENT_PROJECT_VERSION="$GITHUB_RUN_NUMBER"
 
-      - name: Build release app
+      - name: Build, sign, and package per-architecture DMGs
         run: |
-          VERSION="${GITHUB_REF_NAME#v}"
-          xcodebuild build \
-            -project ModelBar.xcodeproj \
-            -scheme ModelBar \
-            -configuration Release \
-            -destination 'platform=macOS' \
-            -derivedDataPath "$RUNNER_TEMP/DerivedData" \
-            CODE_SIGNING_ALLOWED=NO \
-            MARKETING_VERSION="$VERSION"
+          set -euo pipefail
 
-      - name: Package app
-        run: |
-          APP_PATH="$RUNNER_TEMP/DerivedData/Build/Products/Release/ModelBar.app"
-          ZIP_PATH="ModelBar-${GITHUB_REF_NAME}-macOS.zip"
-          test -d "$APP_PATH"
-          ditto -c -k --sequesterRsrc --keepParent "$APP_PATH" "$ZIP_PATH"
-          echo "ZIP_PATH=$ZIP_PATH" >> "$GITHUB_ENV"
+          for ARCH in arm64 x86_64; do
+            DERIVED_DATA="$RUNNER_TEMP/DerivedData-$ARCH"
+            STAGE="$RUNNER_TEMP/dmg-$ARCH"
+            DMG="ModelBar-${TAG}-${ARCH}.dmg"
+
+            xcodebuild build \
+              -project ModelBar.xcodeproj \
+              -scheme ModelBar \
+              -configuration Release \
+              -destination 'generic/platform=macOS' \
+              -derivedDataPath "$DERIVED_DATA" \
+              CODE_SIGNING_ALLOWED=NO \
+              MARKETING_VERSION="$VERSION" \
+              CURRENT_PROJECT_VERSION="$GITHUB_RUN_NUMBER" \
+              ARCHS="$ARCH" \
+              ONLY_ACTIVE_ARCH=NO
+
+            APP="$DERIVED_DATA/Build/Products/Release/ModelBar.app"
+            test -d "$APP"
+            lipo -info "$APP/Contents/MacOS/ModelBar" | grep -q "architecture: $ARCH"
+            /usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' \
+              "$APP/Contents/Info.plist" | grep -qx "$VERSION"
+            /usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' \
+              "$APP/Contents/Info.plist" | grep -qx "$GITHUB_RUN_NUMBER"
+
+            # Ad-hoc signature so the bundle is well formed (Info.plist bound).
+            # This is not a Developer ID signature: Gatekeeper still asks the
+            # user to approve the app on first launch.
+            codesign --force --sign - "$APP"
+            codesign --verify --deep --strict "$APP"
+
+            rm -rf "$STAGE"
+            mkdir -p "$STAGE"
+            ditto "$APP" "$STAGE/ModelBar.app"
+            ln -s /Applications "$STAGE/Applications"
+            {
+              echo "ModelBar ${VERSION} (${ARCH})"
+              echo
+              echo "1. Drag ModelBar.app onto the Applications folder."
+              echo "2. ModelBar is not notarized by Apple. On first launch:"
+              echo "   - Right-click (or Control-click) ModelBar in Applications,"
+              echo "     choose Open, then confirm Open."
+              echo "   - If macOS reports the app is damaged, run:"
+              echo "     xattr -dr com.apple.quarantine /Applications/ModelBar.app"
+              echo "3. ModelBar appears in the menu bar; it has no Dock icon."
+              echo
+              echo "This build runs on ${ARCH}."
+            } > "$STAGE/INSTALL.txt"
+
+            hdiutil create \
+              -volname "ModelBar ${VERSION} (${ARCH})" \
+              -srcfolder "$STAGE" \
+              -ov \
+              -format UDZO \
+              "$DMG"
+            hdiutil verify "$DMG"
+            shasum -a 256 "$DMG" > "$DMG.sha256"
+          done
 
       - name: Publish GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" "$ZIP_PATH" --title "ModelBar $GITHUB_REF_NAME" --generate-notes
+        run: |
+          gh release view "$TAG" >/dev/null 2>&1 \
+            || gh release create "$TAG" --title "ModelBar $TAG" --generate-notes
+          gh release upload "$TAG" ModelBar-*.dmg ModelBar-*.dmg.sha256 --clobber
