@@ -137,7 +137,7 @@ Other integration categories (providers, desktop assistants, automation agents) 
 - **Tests:** added `DiagnosticModelsTests`, `DiagnosticsLogTests`, `DiagnosticsReportTests`, `DiagnosticsWiringTests`, plus category/evidence/settings/UI-test coverage. All fixtures use temporary directories and synthetic records.
 
 **Verification (2026-12-19)**
-- Full `ModelBarTests` suite: 372 test cases passed, 0 failed (`** TEST SUCCEEDED **`).
+- Full `ModelBarTests` suite: 374 test cases passed, 0 failed (`** TEST SUCCEEDED **`).
 - `xcodebuild build-for-testing`: `** TEST BUILD SUCCEEDED **`; UI tests compile-only because signing is not configured.
 - Real-tool manual smoke for Claude Code, Codex CLI, and Cursor remains unperformed because those tools are not installed on this machine.
 
@@ -702,6 +702,14 @@ git commit -m "docs: record coding-agent integration progress"
 - [x] Verification: full `ModelBarTests` 372 passed / 0 failed (`** TEST SUCCEEDED **`); `xcodebuild build-for-testing` → `** TEST BUILD SUCCEEDED **`.
 - [x] Commit `37be3cf feat: record safe navigation events in diagnostics`.
 
+### Diagnostics Task 7: Fresh preview and unconditional clear (complete)
+
+- [x] Add `DiagnosticsPreview` snapshot + `AppModel.makeDiagnosticsPreview(generatedAt:)` so report and filename are generated together at presentation time.
+- [x] Replace `SettingsView`'s separate `@State` report/filename strings and `.sheet(isPresented:)` with `.sheet(item:)`; the preview always renders the freshly generated report on first open and after clearing.
+- [x] Verify `Clear Diagnostic Log` removes events even while logging is disabled, and fresh previews after clearing contain no previous events.
+- [x] Tests: `DiagnosticsWiringTests/diagnosticsPreviewReflectsClearedLog` and `clearRemovesEventsWhileDisabled` (RED→GREEN).
+- [x] Verification: full `ModelBarTests` 374 passed / 0 failed (`** TEST SUCCEEDED **`); `xcodebuild build-for-testing` → `** TEST BUILD SUCCEEDED **`.
+
 ---
 
 ## Self-Review Notes
@@ -709,4 +717,4 @@ git commit -m "docs: record coding-agent integration progress"
 - **Spec coverage:** Milestones 1 and 2 requirements/history are preserved in the Progress Track; the new work covers real Claude Code, Codex CLI, and Cursor adapters, production registration, sync wiring, truthful capabilities/limitations, read-only/privacy rules, and verification. Providers and other categories remain intentionally future work outside the current coding-agent catalog.
 - **Known dependency:** Real tool data formats can evolve; each extractor tolerates additive fields and flags malformed/incompatible records rather than failing whole integrations, and unit tests use synthetic fixtures. Before shipping, validate against fresh local samples on a machine with each tool installed without committing any real user data.
 - **Non-goals for this plan:** pricing-based cost estimation for Claude Code/Codex, Cursor usage collection/authentication, request-level OpenCode/Milestone 2 schema adapters, provider API integrations, and UI layout redesign.
-- **Diagnostics review fixes:** final review found no privacy leaks or Critical issues and two Important correctness fixes (OpenCode summary sanitization and toggle-off clear error handling), both fixed and tested in `cdb375d`. Deferred minors were recorded in the SDD ledger. Navigation diagnostics were added afterward as `navigationChanged(section:)` section-only events (`37be3cf`). Real-tool manual smoke for Claude Code, Codex CLI, and Cursor remains pending a machine with those tools installed.
+- **Diagnostics review fixes:** final review found no privacy leaks or Critical issues and two Important correctness fixes (OpenCode summary sanitization and toggle-off clear error handling), both fixed and tested in `cdb375d`. Deferred minors were recorded in the SDD ledger. Navigation diagnostics were added afterward as `navigationChanged(section:)` section-only events (`37be3cf`). The diagnostics preview presentation was later fixed to generate and show a fresh report on first open and after clear (Task 7). Real-tool manual smoke for Claude Code, Codex CLI, and Cursor remains pending a machine with those tools installed.
