@@ -34,6 +34,17 @@ xcodebuild test -project ModelBar.xcodeproj -scheme ModelBar -destination 'platf
   -derivedDataPath /tmp/ModelBarDD -only-testing:ModelBarUITests
 ```
 
+## Releases
+
+Push a version tag such as `v1.2.3` to run the macOS release workflow. It runs the Release configuration tests, builds the app, and attaches `ModelBar-v1.2.3-macOS.zip` to a GitHub Release with generated release notes:
+
+```bash
+git tag v1.2.3
+git push origin v1.2.3
+```
+
+The app ZIP is unsigned and not notarized. macOS may require users to approve opening it in Privacy & Security settings.
+
 ## Notes
 
 - Bundle ID: `com.krisidmisso.modelbar.ModelBar`

@@ -1,0 +1,54 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: macos-26
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Test release configuration
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          xcodebuild test \
+            -project ModelBar.xcodeproj \
+            -scheme ModelBar \
+            -configuration Release \
+            -destination 'platform=macOS' \
+            -derivedDataPath "$RUNNER_TEMP/DerivedData" \
+            -only-testing:ModelBarTests \
+            CODE_SIGNING_ALLOWED=NO \
+            MARKETING_VERSION="$VERSION"
+
+      - name: Build release app
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          xcodebuild build \
+            -project ModelBar.xcodeproj \
+            -scheme ModelBar \
+            -configuration Release \
+            -destination 'platform=macOS' \
+            -derivedDataPath "$RUNNER_TEMP/DerivedData" \
+            CODE_SIGNING_ALLOWED=NO \
+            MARKETING_VERSION="$VERSION"
+
+      - name: Package app
+        run: |
+          APP_PATH="$RUNNER_TEMP/DerivedData/Build/Products/Release/ModelBar.app"
+          ZIP_PATH="ModelBar-${GITHUB_REF_NAME}-macOS.zip"
+          test -d "$APP_PATH"
+          ditto -c -k --sequesterRsrc --keepParent "$APP_PATH" "$ZIP_PATH"
+          echo "ZIP_PATH=$ZIP_PATH" >> "$GITHUB_ENV"
+
+      - name: Publish GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" "$ZIP_PATH" --title "ModelBar $GITHUB_REF_NAME" --generate-notes
