@@ -13,12 +13,13 @@ struct OverviewViewModelTests {
         return calendar
     }
 
-    private func date(_ year: Int, _ month: Int, _ day: Int, _ hour: Int = 12) -> Date {
+    private func date(_ year: Int, _ month: Int, _ day: Int, _ hour: Int = 12, _ minute: Int = 0) -> Date {
         var components = DateComponents()
         components.year = year
         components.month = month
         components.day = day
         components.hour = hour
+        components.minute = minute
         components.timeZone = TimeZone(secondsFromGMT: 0)
         return calendar.date(from: components)!
     }
@@ -163,6 +164,44 @@ struct OverviewViewModelTests {
         #expect(overview.todaySpend == decimal("1"))
         #expect(overview.weekSpend == decimal("3"))
         #expect(overview.monthSpend == decimal("3"))
+    }
+
+    @Test("OpenCode session continued after midnight counts in today and Sunday-started week")
+    func openCodeSessionContinuedAfterMidnight() throws {
+        var sundayStartCalendar = calendar
+        sundayStartCalendar.firstWeekday = 1
+        let session = OpenCodeSessionMetadata(
+            sessionID: "session-overnight",
+            projectID: "project-1",
+            parentID: nil,
+            forkSessionID: nil,
+            agent: "build",
+            model: #"{"id":"deepseek-v4.1-flash-free","providerID":"opencode"}"#,
+            cost: 0,
+            costAvailability: .reported,
+            hasUnparseableCost: false,
+            inputTokens: 100,
+            outputTokens: 10,
+            reasoningTokens: 1,
+            cacheReadTokens: 50,
+            cacheWriteTokens: 0,
+            missingTokenFields: [],
+            createdAt: date(2026, 12, 19, 23),
+            updatedAt: date(2026, 12, 20, 0, 30)
+        )
+        let record = try #require(
+            OpenCodeMapper().map(session, now: date(2026, 12, 20, 0, 45)).record
+        )
+
+        let overview = try OverviewViewModel(
+            records: [record],
+            integrations: [],
+            calendar: sundayStartCalendar,
+            now: date(2026, 12, 20, 0, 45)
+        )
+
+        #expect(overview.todayTokens == TokenTotals(inputTokens: 100, outputTokens: 10))
+        #expect(overview.weekTokens == TokenTotals(inputTokens: 100, outputTokens: 10))
     }
 
     @Test("Daily usage has one bucket per day for the last 30 days")

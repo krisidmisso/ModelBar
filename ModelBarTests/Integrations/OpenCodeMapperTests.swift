@@ -50,7 +50,7 @@ struct OpenCodeMapperTests {
         #expect(record.provider == "openrouter")
         #expect(record.model == "meta/muse-ember-1.1:free")
         #expect(record.agent == "build")
-        #expect(record.timestamp == DateMilliseconds.date(1_700_000_000_000))
+        #expect(record.timestamp == DateMilliseconds.date(1_700_000_001_000))
         #expect(record.inputTokens == 101)
         #expect(record.outputTokens == 202)
         #expect(record.reasoningTokens == 3)
@@ -61,6 +61,15 @@ struct OpenCodeMapperTests {
         #expect(record.source == .localDatabase)
         #expect(record.externalRequestID == nil)
         #expect(record.collectedAt == now)
+    }
+
+    @Test("Falls back to createdAt when a session has no update time")
+    func createdAtFallback() throws {
+        let created = DateMilliseconds.date(1_700_000_000_000)
+        let record = try #require(
+            OpenCodeMapper().map(makeSession(createdAt: created, updatedAt: nil)).record
+        )
+        #expect(record.timestamp == created)
     }
 
     @Test("Reported zero is zero; unknown cost has no amount")

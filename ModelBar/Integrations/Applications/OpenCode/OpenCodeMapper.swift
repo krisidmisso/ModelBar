@@ -38,7 +38,10 @@ nonisolated struct OpenCodeMapper: Sendable {
         }
         let issueSessionID = session.sessionID
 
-        guard let timestamp = session.createdAt ?? session.updatedAt else {
+        // Session usage is cumulative and grows while the session is active.
+        // Attribute the totals to its latest activity so usage from a session
+        // that crosses midnight or a week boundary lands in today/this week.
+        guard let timestamp = session.updatedAt ?? session.createdAt else {
             return OpenCodeMappingOutcome(
                 record: nil,
                 issue: OpenCodeExtractionIssue(sessionID: issueSessionID, reason: .missingTimestamp)
