@@ -37,8 +37,13 @@ struct OpenCodeSnapshotTests {
     func missingSidecarThrowsExplicitError() throws {
         let fixture = try OpenCodeWALFixture()
         try FileManager.default.removeItem(atPath: fixture.shmPath)
-        #expect(throws: OpenCodeSnapshotError.self) {
-            try OpenCodeSnapshotProvider().makeSnapshot(sourceDatabasePath: fixture.databasePath)
+        do {
+            _ = try OpenCodeSnapshotProvider().makeSnapshot(sourceDatabasePath: fixture.databasePath)
+            Issue.record("Expected missing shared-memory sidecar error")
+        } catch let error as OpenCodeSnapshotError {
+            #expect(error.localizedDescription.contains("shared-memory sidecar"))
+        } catch {
+            Issue.record("Unexpected error: \(error)")
         }
     }
 }

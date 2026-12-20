@@ -41,6 +41,19 @@ nonisolated struct OpenCodeSnapshot: Sendable {
 
 nonisolated struct OpenCodeSnapshotProvider: Sendable {
     func makeSnapshot(sourceDatabasePath: String) throws -> OpenCodeSnapshot {
+        // With a missing `-shm`, older SQLite versions can still open a
+        // read-only WAL database while silently ignoring the uncheckpointed
+        // WAL, returning stale rows. Require the wal-index sidecar whenever a
+        // WAL exists instead of depending on version-specific SQLite behavior.
+        let walPath = sourceDatabasePath + "-wal"
+        let shmPath = sourceDatabasePath + "-shm"
+        if FileManager.default.fileExists(atPath: walPath),
+           !FileManager.default.fileExists(atPath: shmPath) {
+            throw OpenCodeSnapshotError.sourceUnavailable(
+                "WAL shared-memory sidecar is missing"
+            )
+        }
+
         let directory = FileManager.default.temporaryDirectory
             .appendingPathComponent("ModelBarOpenCodeSnapshot-\(UUID().uuidString)", isDirectory: true)
         do {
