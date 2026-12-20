@@ -14,7 +14,7 @@ permissions:
   contents: write
 
 concurrency:
-  group: release-${{ github.ref }}
+  group: release-${{ inputs.tag || github.ref_name }}
   cancel-in-progress: false
 
 jobs:
@@ -24,17 +24,30 @@ jobs:
     steps:
       - name: Check out source
         uses: actions/checkout@v4
-        with:
-          ref: ${{ inputs.tag || github.ref_name }}
+
+      # Tag pushes are already checked out at the tag. Re-releases take the
+      # tag as an input, so verify it exists before fetching it: a typo should
+      # report the tags that do exist instead of failing inside git fetch.
+      - name: Resolve release tag
+        env:
+          INPUT_TAG: ${{ inputs.tag }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          TAG="${INPUT_TAG:-$REF_NAME}"
+          if ! git ls-remote --exit-code --tags origin "refs/tags/$TAG" >/dev/null 2>&1; then
+            echo "::error::Tag '$TAG' does not exist on origin. Existing tags:"
+            git ls-remote --tags origin | sed -E 's#.*refs/tags/##; s#\^\{\}$##' | sort -u | sed 's/^/  /'
+            exit 1
+          fi
+          git fetch --depth=1 origin "refs/tags/$TAG"
+          git checkout --detach FETCH_HEAD
+          echo "TAG=$TAG" >> "$GITHUB_ENV"
+          echo "VERSION=${TAG#v}" >> "$GITHUB_ENV"
+          echo "Releasing $TAG at $(git log -1 --format='%h %s')"
 
       - name: Pin Xcode
         run: sudo xcode-select -s /Applications/Xcode_26.6.app/Contents/Developer
-
-      - name: Resolve version
-        run: |
-          TAG="${{ inputs.tag || github.ref_name }}"
-          echo "TAG=$TAG" >> "$GITHUB_ENV"
-          echo "VERSION=${TAG#v}" >> "$GITHUB_ENV"
 
       # The Release configuration builds without testability, so the test
       # build has to opt in explicitly; the packaged app never inherits it.
