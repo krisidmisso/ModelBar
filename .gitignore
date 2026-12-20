@@ -2,3 +2,8 @@
 xcuserdata/
 DerivedData/
 *.xcresult
+
+# Local planning/notes files (kept on disk, not tracked)
+docs/
+ModelBar_PLAN.md
+ModelBar_INTEGRATIONS_PLAN.md

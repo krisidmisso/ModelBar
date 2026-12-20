@@ -1,72 +1,98 @@
 # ModelBar
 
-ModelBar is a native macOS menu bar app (SwiftUI + AppKit) for tracking AI usage and costs across providers, applications, and agents.
+![ModelBar dashboard showing spending, tokens, and usage history](assets/screenshot.png)
 
-## Status
+ModelBar is a native macOS menu bar app that shows how much you use AI coding tools and what it costs. When you use several tools, their usage lives in separate local logs and databases, and none of them gives you the whole picture. ModelBar reads those local records, adds them up, and keeps the totals a click away in your menu bar.
 
-**Milestone 1 (foundation) is implemented on `feature/milestone-1`.**  
-It uses local SQLite storage and mock/sample data only — no real provider integrations yet.
+Everything stays on your Mac. There is no account, no backend, and no network access. ModelBar reads source files and databases read-only and never collects prompts, conversations, tool output, file contents, or credentials.
 
-## Milestone 1 features
+## What it does
 
-- Menu bar extra with cost/tokens/both label modes.
-- Dashboard window with sections: Overview, Providers, Applications, Agents, Usage History, Budgets, Settings.
-- Mock integration catalog (4 providers, 7 applications, 3 agents) with status/capability metadata.
-- Deterministic 30-day sample usage data (seeded once, no duplicates on relaunch).
-- Cost handling: provider-reported, calculated/estimated, unknown (never fabricated).
-- Reconciliation/aggregation that avoids confirmed double-counting.
-- Budgets (overall/provider), calendar-aware progress, settings persistence, and sample-data management.
+- Shows spend, token count, or both in the menu bar. Click it for a quick summary, or open the dashboard.
+- Gives you an Overview with spending for today, this week, this month, and the last 30 days; token breakdowns; a daily usage chart; usage by coding agent and model; and budget progress.
+- Integrates with local coding tools that are installed on your Mac.
 
-## Requirements
+  | Tool | Usage collection |
+  |---|---|
+  | Claude Code | Token usage from local session transcripts |
+  | Codex CLI | Token usage from local session logs |
+  | OpenCode | Session usage and recorded cost from the local OpenCode database |
+  | Cursor | Detected only; Cursor has no documented local usage source |
 
-- macOS 14.0+
-- Xcode 26+ (project currently built with Xcode 26.1 / Swift 6)
+- Shows per-tool status, source location, last sync time, errors, and usage breakdowns by model, project, day, and session.
+- Lets you browse and filter individual records in Usage History.
+- Lets you set daily, weekly, or monthly budgets and tracks progress against them.
+- Reports costs as reported by the tool when available. When a tool does not report cost, ModelBar shows it as unknown rather than guessing.
+- Keeps diagnostics local on your Mac. You can review, copy, or export a diagnostic report when you need to troubleshoot.
 
-## Build & test
+## Install from a release
+
+Requires macOS 14.0 or later.
+
+1. Open the [Releases](https://github.com/krisidmisso/ModelBar/releases) page and download the ZIP for your Mac:
+   - `ModelBar-<version>-arm64.zip` for Apple silicon
+   - `ModelBar-<version>-x86_64.zip` for Intel
+2. Unzip the download.
+3. Open Terminal in the unzipped folder and run:
+
+   ```bash
+   ./install.sh
+   ```
+
+   If Terminal says `permission denied`, run `bash install.sh` instead.
+
+The installer checks that the build matches your Mac's architecture, removes the quarantine flag, copies `ModelBar.app` to `/Applications`, and opens it. ModelBar has no Dock icon; look for the chart icon in the menu bar.
+
+The app is ad-hoc signed, not notarized by Apple. The install script handles the quarantine flag so Gatekeeper does not block it.
+
+To remove ModelBar later, run `./uninstall.sh` from the same unzipped folder. This removes the app, local data, preferences, and saved Keychain credentials.
+
+Each release also includes a `.sha256` file if you want to verify a download:
+
+```bash
+shasum -a 256 -c ModelBar-<version>-<arch>.zip.sha256
+```
+
+## Build from source
+
+Requires macOS 14.0 or later and Xcode 26 or later (Swift 6).
+
+1. Clone the repository and open `ModelBar.xcodeproj` in Xcode.
+2. Select the `ModelBar` scheme and press **Run** (⌘R).
+
+Or build from the command line:
+
+```bash
+xcodebuild build \
+  -project ModelBar.xcodeproj \
+  -scheme ModelBar \
+  -configuration Release \
+  -destination 'generic/platform=macOS' \
+  -derivedDataPath /tmp/ModelBarDD \
+  CODE_SIGNING_ALLOWED=NO
+
+open /tmp/ModelBarDD/Build/Products/Release/ModelBar.app
+```
+
+### Run the tests
 
 ```bash
 # Unit tests
 xcodebuild test -project ModelBar.xcodeproj -scheme ModelBar -destination 'platform=macOS' \
   -derivedDataPath /tmp/ModelBarDD CODE_SIGNING_ALLOWED=NO -only-testing:ModelBarTests
 
-# Unit tests against the Release configuration
-# (Release builds without testability, so the test build must opt in)
-xcodebuild test -project ModelBar.xcodeproj -scheme ModelBar -configuration Release \
-  -destination 'platform=macOS' -derivedDataPath /tmp/ModelBarDD CODE_SIGNING_ALLOWED=NO \
-  ENABLE_TESTABILITY=YES -only-testing:ModelBarTests -skip-testing:ModelBarUITests
-
 # UI tests (requires signing)
 xcodebuild test -project ModelBar.xcodeproj -scheme ModelBar -destination 'platform=macOS' \
   -derivedDataPath /tmp/ModelBarDD -only-testing:ModelBarUITests
 ```
 
-## Releases
+## Releasing
 
-Push a version tag such as `v1.2.3` to run the macOS release workflow:
+Push a version tag to run the macOS release workflow:
 
 ```bash
 git tag v1.2.3
 git push origin v1.2.3
 ```
 
-The workflow runs the unit tests in the Release configuration, then builds, ad-hoc signs, and packages one ZIP per architecture and attaches them to a GitHub Release with generated release notes:
-
-- `ModelBar-v1.2.3-arm64.zip` — Apple silicon
-- `ModelBar-v1.2.3-x86_64.zip` — Intel
-- `ModelBar-v1.2.3-<arch>.zip.sha256` — checksums
-
-Each ZIP contains `ModelBar.app`, `install.sh`, `uninstall.sh`, and `INSTALL.txt`. Unzip it, open Terminal in the unzipped folder, and run:
-
-```bash
-./install.sh
-```
-
-The installer checks the build matches the Mac's architecture, removes the quarantine flag from the ad-hoc signed app (not notarized), copies it to `/Applications`, and opens it. To remove the app, local data, preferences, and saved Keychain credentials later, run `./uninstall.sh` from the same folder.
-
-An existing tag can be re-released from the Actions tab (`workflow_dispatch`); artifacts are overwritten rather than duplicated.
-
-## Notes
-
-- Bundle ID: `com.krisidmisso.modelbar.ModelBar`
-- App runs as an accessory/menu bar app (`LSUIElement=YES`).
-- See `docs/MILESTONE_1_REPORT.md` for decisions, verification, limitations, and Milestone 2 next steps.
+The workflow runs the unit tests in the Release configuration, builds and ad-hoc signs one app per architecture, packages each with `install.sh`, `uninstall.sh`, and `INSTALL.txt`, and attaches the ZIPs and checksums to a GitHub Release. To re-release an existing tag, run the Release workflow from the Actions tab with the tag as input.
