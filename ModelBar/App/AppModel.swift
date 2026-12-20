@@ -340,6 +340,13 @@ final class AppModel {
         return DiagnosticsReportBuilder.report(for: input)
     }
 
+    func makeDiagnosticsPreview(generatedAt: Date = Date()) -> DiagnosticsPreview {
+        DiagnosticsPreview(
+            report: diagnosticsReport(generatedAt: generatedAt),
+            fileName: DiagnosticsReportBuilder.fileName(for: generatedAt)
+        )
+    }
+
     func setDiagnosticLoggingEnabled(_ enabled: Bool) async {
         var updated = settings
         updated.diagnosticLogEnabled = enabled

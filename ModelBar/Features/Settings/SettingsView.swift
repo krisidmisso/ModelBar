@@ -5,9 +5,7 @@ struct SettingsView: View {
 
     @State private var confirmingResetSampleData = false
     @State private var confirmingDeleteUsage = false
-    @State private var diagnosticsPreviewReport = ""
-    @State private var diagnosticsPreviewFileName = ""
-    @State private var showingDiagnosticsPreview = false
+    @State private var diagnosticsPreview: DiagnosticsPreview?
 
     var body: some View {
         Form {
@@ -73,10 +71,7 @@ struct SettingsView: View {
                 .foregroundStyle(.secondary)
 
                 Button("Export Diagnostics…") {
-                    let now = Date()
-                    diagnosticsPreviewReport = model.diagnosticsReport(generatedAt: now)
-                    diagnosticsPreviewFileName = DiagnosticsReportBuilder.fileName(for: now)
-                    showingDiagnosticsPreview = true
+                    diagnosticsPreview = model.makeDiagnosticsPreview()
                 }
                 .accessibilityIdentifier(AccessibilityID.settingsDiagnosticsExport)
 
@@ -106,10 +101,10 @@ struct SettingsView: View {
         } message: {
             Text("Removes every usage record. Budgets and settings are kept, and deleted data will not be reseeded.")
         }
-        .sheet(isPresented: $showingDiagnosticsPreview) {
+        .sheet(item: $diagnosticsPreview) { preview in
             DiagnosticsPreviewSheet(
-                report: diagnosticsPreviewReport,
-                fileName: diagnosticsPreviewFileName
+                report: preview.report,
+                fileName: preview.fileName
             )
         }
     }

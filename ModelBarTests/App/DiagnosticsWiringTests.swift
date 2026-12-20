@@ -279,6 +279,68 @@ struct DiagnosticsWiringTests {
         #expect(report.contains("  (no events recorded)"))
     }
 
+    @Test("First diagnostics preview contains current events and clears with log")
+    func diagnosticsPreviewReflectsClearedLog() async throws {
+        let root = try diagnosticsTempDirectory()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let testDatabase = try TestDatabase()
+        defer { testDatabase.destroy() }
+        let database = try await testDatabase.open()
+        let eventsURL = root.appendingPathComponent("events.jsonl")
+        let log = DiagnosticsLog(fileURL: eventsURL)
+        let adapter = DiagnosticsWiringAdapter(
+            id: "stub",
+            fetch: .records([try wiringRecord(integrationID: "stub")], issueSummaries: [])
+        )
+        let model = try makeModel(database: database, adapters: [adapter], diagnosticsLog: log)
+
+        await model.refresh()
+        let generatedAt = Date(timeIntervalSince1970: 1_800_000_010)
+        let first = model.makeDiagnosticsPreview(generatedAt: generatedAt)
+
+        #expect(first.report.contains("refreshStarted"))
+        #expect(first.report.contains("refreshCompleted"))
+        #expect(first.fileName == DiagnosticsReportBuilder.fileName(for: generatedAt))
+
+        model.clearDiagnosticLog()
+        let second = model.makeDiagnosticsPreview(generatedAt: generatedAt)
+
+        #expect(first.id != second.id)
+        #expect(!second.report.contains("refreshStarted"))
+        #expect(!second.report.contains("refreshCompleted"))
+        #expect(second.report.contains("  (no events recorded)"))
+    }
+
+    @Test("Clearing diagnostics log removes stale events even while logging is disabled")
+    func clearRemovesEventsWhileDisabled() async throws {
+        let root = try diagnosticsTempDirectory()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let testDatabase = try TestDatabase()
+        defer { testDatabase.destroy() }
+        let database = try await testDatabase.open()
+        let eventsURL = root.appendingPathComponent("events.jsonl")
+        let log = DiagnosticsLog(fileURL: eventsURL)
+        let adapter = DiagnosticsWiringAdapter(
+            id: "stub",
+            fetch: .records([try wiringRecord(integrationID: "stub")], issueSummaries: [])
+        )
+        let model = try makeModel(database: database, adapters: [adapter], diagnosticsLog: log)
+
+        await model.setDiagnosticLoggingEnabled(false)
+        try log.append(DiagnosticEvent(kind: .appLaunched))
+        #expect(try !log.events().isEmpty)
+
+        model.clearDiagnosticLog()
+
+        #expect(try log.events().isEmpty)
+        #expect(!FileManager.default.fileExists(atPath: eventsURL.path))
+        let preview = model.makeDiagnosticsPreview(
+            generatedAt: Date(timeIntervalSince1970: 1_800_000_010)
+        )
+        #expect(!preview.report.contains("appLaunched"))
+        #expect(preview.report.contains("(diagnostic logging is off; no recent events included)"))
+    }
+
     @Test("Diagnostics report excludes private paths and raw errors")
     func diagnosticsReportExcludesPrivatePathsAndRawErrors() async throws {
         let root = try diagnosticsTempDirectory()

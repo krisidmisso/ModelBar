@@ -25,6 +25,14 @@ struct DiagnosticsReportDocument: FileDocument {
     }
 }
 
+/// Snapshot captured when the user opens the diagnostics preview so the sheet
+/// always renders the report generated at presentation time.
+nonisolated struct DiagnosticsPreview: Identifiable, Equatable, Sendable {
+    let id = UUID()
+    let report: String
+    let fileName: String
+}
+
 /// Shows a privacy-safe diagnostics report for review before the user chooses
 /// to copy or save it. Nothing is uploaded automatically.
 struct DiagnosticsPreviewSheet: View {
