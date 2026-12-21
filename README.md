@@ -1,10 +1,25 @@
-# ModelBar
+<div align="center">
+
+<img src="assets/app-icon.png" width="128" height="128" alt="ModelBar app icon">
+
+<h1>ModelBar</h1>
+
+<p>See what your AI coding tools cost you, right from the menu bar.</p>
+
+<p>
+  <a href="https://github.com/krisidmisso/ModelBar/releases"><img src="https://img.shields.io/badge/version-1.0.0--alpha.5-blue?style=flat-square" alt="Version"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-green?style=flat-square" alt="License: MIT"></a>
+  <a href="#install-from-a-release"><img src="https://img.shields.io/badge/platform-macOS%2014%2B-lightgrey?style=flat-square" alt="Platform: macOS 14 or later"></a>
+  <a href="#build-from-source"><img src="https://img.shields.io/badge/swift-6-orange?style=flat-square" alt="Swift 6"></a>
+</p>
+
+</div>
 
 ![ModelBar dashboard showing spending, tokens, and usage history](assets/screenshot.png)
 
 ModelBar is a native macOS menu bar app that shows how much you use AI coding tools and what it costs. When you use several tools, their usage lives in separate local logs and databases, and none of them gives you the whole picture. ModelBar reads those local records, adds them up, and keeps the totals a click away in your menu bar.
 
-Everything stays on your Mac. There is no account, no backend, and no network access. ModelBar reads source files and databases read-only and never collects prompts, conversations, tool output, file contents, or credentials.
+> **Everything stays on your Mac.** There is no account, no backend, and no network access. ModelBar reads source files and databases read-only and never collects prompts, conversations, tool output, file contents, or credentials.
 
 ## What it does
 
@@ -96,3 +111,9 @@ git push origin v1.2.3
 ```
 
 The workflow runs the unit tests in the Release configuration, builds and ad-hoc signs one app per architecture, packages each with `install.sh`, `uninstall.sh`, and `INSTALL.txt`, and attaches the ZIPs and checksums to a GitHub Release. To re-release an existing tag, run the Release workflow from the Actions tab with the tag as input.
+
+The version badge at the top of this README is static. Update it when you tag a release.
+
+## License
+
+ModelBar is released under the [MIT License](LICENSE).
