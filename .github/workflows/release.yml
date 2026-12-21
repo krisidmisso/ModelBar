@@ -122,7 +122,7 @@ jobs:
               echo "2. Run:"
               echo "     ./install.sh"
               echo "   If Terminal says 'permission denied', run: bash install.sh"
-              echo "3. ModelBar appears in the menu bar; click the chart icon to"
+              echo "3. ModelBar appears in the menu bar; click the ModelBar icon to"
               echo "   open it. The app has no Dock icon."
               echo
               echo "The app is ad-hoc signed and not notarized by Apple."

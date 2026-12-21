@@ -9,8 +9,11 @@ struct MenuBarPopoverView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
-                Label("ModelBar", systemImage: "chart.bar.xaxis")
-                    .font(.headline)
+                HStack(spacing: 6) {
+                    ModelBarIcon(size: 16)
+                    Text("ModelBar")
+                        .font(.headline)
+                }
 
                 Spacer()
 

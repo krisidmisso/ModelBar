@@ -29,7 +29,11 @@ struct OverviewView: View {
                     content(overview)
                 } else {
                     ContentUnavailableView {
-                        Label("No usage yet", systemImage: "chart.bar.xaxis")
+                        Label {
+                            Text("No usage yet")
+                        } icon: {
+                            ModelBarIcon(size: 40)
+                        }
                     } description: {
                         Text("Usage totals will appear here once integrations or sample data provide records.")
                     }

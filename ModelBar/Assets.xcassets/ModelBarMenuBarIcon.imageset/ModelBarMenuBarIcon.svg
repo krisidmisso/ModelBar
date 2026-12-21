@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="17" height="17" viewBox="46.3 25.3 950.4 950.4">
+  <defs>
+    <mask id="base-mask" maskUnits="userSpaceOnUse" x="0" y="0" width="1024" height="1024">
+      <rect width="1024" height="1024" fill="#FFFFFF" />
+      <circle cx="500" cy="814" r="102" fill="#000000" />
+      <rect x="649" y="160" width="254" height="134" rx="12" fill="#000000" />
+      <circle cx="668" cy="132" r="10.5" fill="#000000" />
+      <circle cx="699" cy="132" r="10.5" fill="#000000" />
+      <circle cx="730" cy="132" r="10.5" fill="#000000" />
+    </mask>
+    <mask id="terminal-mask" maskUnits="userSpaceOnUse" x="0" y="0" width="1024" height="1024">
+      <rect width="1024" height="1024" fill="#FFFFFF" />
+      <rect x="649" y="160" width="254" height="134" rx="12" fill="#000000" />
+      <circle cx="668" cy="132" r="10.5" fill="#000000" />
+      <circle cx="699" cy="132" r="10.5" fill="#000000" />
+      <circle cx="730" cy="132" r="10.5" fill="#000000" />
+    </mask>
+  </defs>
+  <g id="icon-main" fill="#000000" mask="url(#base-mask)">
+    <g id="ring-back">
+      <path d="M 326 608 C 336 602, 348 596, 360 591 L 360 618 C 348 623, 336 628, 326 635 Z" />
+      <path d="M 498 543 C 510 538, 522 534, 535 530 L 535 557 C 522 561, 510 565, 498 570 Z" />
+      <path d="M 672 496 C 685 493, 698 491, 712 489 L 712 517 C 698 519, 685 521, 672 524 Z" />
+    </g>
+    <path d="M 188 677              C 122 728, 82 782, 82 818              C 82 858, 128 874, 212 874              C 278 874, 355 860, 428 841              L 418 796              C 348 814, 276 827, 218 827              C 158 827, 130 818, 130 798              C 130 772, 152 738, 188 708 Z" />
+    <path d="M 838 475              C 914 480, 962 504, 962 544              C 962 606, 868 692, 715 760              C 668 781, 619 799, 574 812              L 562 768              C 608 755, 656 737, 702 716              C 836 656, 916 588, 916 544              C 916 526, 886 512, 838 507 Z" />
+    <path d="M 190 612              C 190 591, 207 574, 228 574              L 288 574              C 309 574, 326 591, 326 612              L 326 786              C 282 796, 236 802, 190 804 Z" />
+    <path d="M 362 522              C 362 501, 379 484, 400 484              L 460 484              C 481 484, 498 501, 498 522              L 498 738              C 452 752, 406 765, 362 775 Z" />
+    <path d="M 536 406              C 536 385, 553 368, 574 368              L 634 368              C 655 368, 672 385, 672 406              L 672 686              C 626 703, 581 719, 536 733 Z" />
+    <path d="M 712 310              L 838 310              L 838 614              C 796 636, 754 656, 712 673 Z" />
+  </g>
+  <g id="terminal-frame" mask="url(#terminal-mask)">
+    <rect x="628" y="102" width="296" height="214" rx="34" fill="#000000" />
+  </g>
+  <g id="terminal-prompt" fill="none" stroke="#000000" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M 678 186 L 711 213 L 678 240" stroke-width="16" />
+    <path d="M 730 222 C 739 205, 749 205, 757 215 C 765 225, 775 225, 783 209" stroke-width="14.5" />
+    <rect x="780" y="246" width="46" height="14" rx="2" fill="#000000" stroke="none" />
+  </g>
+  <g id="node" transform="translate(500, 814)">
+    <circle r="70" fill="none" stroke="#000000" stroke-width="32" />
+    <circle r="40" fill="#000000" />
+  </g>
+</svg>

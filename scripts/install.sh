@@ -27,7 +27,7 @@ xattr -dr com.apple.quarantine "$APPLICATIONS_DIR/$APP" 2>/dev/null || true
 open "$APPLICATIONS_DIR/$APP"
 
 echo
-echo "Done. ModelBar appears in the menu bar; click the chart icon to open it."
+echo "Done. ModelBar appears in the menu bar; click the ModelBar icon to open it."
 echo
 echo "To uninstall later (app, local data, preferences and Keychain entries), run:"
 echo "  \"$PWD/uninstall.sh\""

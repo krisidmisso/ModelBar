@@ -41,7 +41,7 @@ Requires macOS 14.0 or later.
 
    If Terminal says `permission denied`, run `bash install.sh` instead.
 
-The installer checks that the build matches your Mac's architecture, removes the quarantine flag, copies `ModelBar.app` to `/Applications`, and opens it. ModelBar has no Dock icon; look for the chart icon in the menu bar.
+The installer checks that the build matches your Mac's architecture, removes the quarantine flag, copies `ModelBar.app` to `/Applications`, and opens it. ModelBar has no Dock icon; look for the ModelBar icon in the menu bar.
 
 The app is ad-hoc signed, not notarized by Apple. The install script handles the quarantine flag so Gatekeeper does not block it.
 

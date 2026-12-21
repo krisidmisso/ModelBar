@@ -6,7 +6,7 @@ struct MenuBarLabel: View {
 
     var body: some View {
         HStack(spacing: 4) {
-            Image(systemName: "chart.bar.xaxis")
+            ModelBarMenuBarIcon()
             Text(model.menuBarLabel)
                 .monospacedDigit()
         }
