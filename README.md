@@ -112,7 +112,7 @@ git push origin v1.2.3
 
 The workflow runs the unit tests in the Release configuration, builds and ad-hoc signs one app per architecture, packages each with `install.sh`, `uninstall.sh`, and `INSTALL.txt`, and attaches the ZIPs and checksums to a GitHub Release. To re-release an existing tag, run the Release workflow from the Actions tab with the tag as input.
 
-The version badge at the top of this README is static. Update it when you tag a release.
+After a successful release, the workflow updates the version badge at the top of this README on the default branch.
 
 ## License
 
