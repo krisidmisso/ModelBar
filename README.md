@@ -21,6 +21,46 @@ ModelBar is a native macOS menu bar app that shows how much you use AI coding to
 
 > **Everything stays on your Mac.** There is no account, no backend, and no network access. ModelBar reads source files and databases read-only and never collects prompts, conversations, tool output, file contents, or credentials.
 
+## Architecture
+
+ModelBar reads usage records from local coding-tool data, normalizes them through per-tool adapters, and stores the result in a local SQLite database. Core services then reconcile and aggregate the records, and the app's UI renders them in the menu bar and dashboard.
+
+```text
+                       LOCAL DATA SOURCES (read-only)
+   Claude Code transcripts     Codex CLI logs     OpenCode SQLite DB
+              |                      |                    |
+              v                      v                    v
+   ClaudeCodeAdapter         CodexAdapter        OpenCodeAdapter
+              |                      |                    |
+              +----------------------+--------------------+
+                                     |
+                     +---------------+---------------+
+                     |                               |
+                     v                               v
+         DiscoveryCoordinator                 UsageSyncService
+                     |                               |
+                     |                               v
+                     |                    ReconciliationService
+                     |                               |
+                     +---------------+---------------+
+                                     |
+                                     v
+                     SQLite database (modelbar.sqlite)
+                                     |
+                                     v
+          UsageAggregationService + CostCalculationService
+                                     |
+                                     v
+                       AppModel (@Observable)
+                          /                     \
+                         v                       v
+          Menu bar label/popover              Dashboard
+                                     (Overview, History, Integrations,
+                                      Budgets, Settings)
+
+   RefreshScheduler + FileWatchService trigger discovery and sync.
+```
+
 ## What it does
 
 - Shows spend, token count, or both in the menu bar. Click it for a quick summary, or open the dashboard.
