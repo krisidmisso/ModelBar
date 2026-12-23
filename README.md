@@ -7,7 +7,7 @@
 <p>See what your AI coding tools cost you, right from the menu bar.</p>
 
 <p>
-  <a href="https://github.com/krisidmisso/ModelBar/releases"><img src="https://img.shields.io/badge/version-1.0.0--alpha.8-blue?style=flat-square" alt="Version"></a>
+  <a href="https://github.com/krisidmisso/ModelBar/releases/latest"><img src="https://img.shields.io/github/v/release/krisidmisso/ModelBar?display_name=tag&style=flat-square&color=946595&labelColor=555555" alt="Latest release"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-green?style=flat-square" alt="License: MIT"></a>
   <a href="#install-from-a-release"><img src="https://img.shields.io/badge/platform-macOS%2014%2B-lightgrey?style=flat-square" alt="Platform: macOS 14 or later"></a>
   <a href="#build-from-source"><img src="https://img.shields.io/badge/swift-6-orange?style=flat-square" alt="Swift 6"></a>

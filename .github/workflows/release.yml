@@ -19,13 +19,10 @@ concurrency:
 
 jobs:
   release:
-    # Use the Intel macOS 26 pool: GitHub's arm64 macOS runners can hit
-    # capacity constraints and leave jobs unacquired. The build still emits
-    # both arm64 and x86_64 slices explicitly below.
-    runs-on: macos-26-intel
+    # Build and test on the native arm64 macOS 26 image; the build below
+    # still emits both arm64 and x86_64 slices explicitly.
+    runs-on: macos-26
     timeout-minutes: 60
-    outputs:
-      version: ${{ steps.resolve.outputs.version }}
     steps:
       - name: Check out source
         uses: actions/checkout@v4
@@ -34,7 +31,6 @@ jobs:
       # tag as an input, so verify it exists before fetching it: a typo should
       # report the tags that do exist instead of failing inside git fetch.
       - name: Resolve release tag
-        id: resolve
         env:
           INPUT_TAG: ${{ inputs.tag }}
           REF_NAME: ${{ github.ref_name }}
@@ -55,7 +51,6 @@ jobs:
           git checkout --detach FETCH_HEAD
           echo "TAG=$TAG" >> "$GITHUB_ENV"
           echo "VERSION=${TAG#v}" >> "$GITHUB_ENV"
-          echo "version=${TAG#v}" >> "$GITHUB_OUTPUT"
           echo "Releasing $TAG at $(git log -1 --format='%h %s')"
 
       - name: Pin Xcode
@@ -153,43 +148,10 @@ jobs:
         run: |
           if gh release view "$TAG" >/dev/null 2>&1; then
             for asset in $(gh release view "$TAG" --json assets --jq '.assets[].name' \
-              | grep -E '\.dmg(\.sha256)?$' || true); do
+              | grep -E '\.zip(\.sha256)?$' || true); do
               gh release delete-asset "$TAG" "$asset" --yes
             done
           else
             gh release create "$TAG" --title "ModelBar $TAG" --generate-notes
           fi
           gh release upload "$TAG" ModelBar-*.zip ModelBar-*.zip.sha256 --clobber
-
-  update-badge:
-    needs: release
-    runs-on: ubuntu-latest
-    steps:
-      - name: Check out default branch
-        uses: actions/checkout@v4
-        with:
-          ref: ${{ github.event.repository.default_branch }}
-
-      - name: Update version badge
-        env:
-          VERSION: ${{ needs.release.outputs.version }}
-        run: |
-          set -euo pipefail
-          # Static shields.io badges escape hyphens as double hyphens, so
-          # 1.0.0-alpha.5 becomes version-1.0.0--alpha.5-blue.
-          BADGE_VERSION="${VERSION//-/--}"
-          sed -i -E "s#(img\.shields\.io/badge/version-)[^?]+#\1${BADGE_VERSION}-blue#" README.md
-          if ! grep -Fq "badge/version-${BADGE_VERSION}-blue?" README.md; then
-            echo "::error::Could not find the version badge in README.md."
-            exit 1
-          fi
-
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add README.md
-          if git diff --cached --quiet; then
-            echo "Version badge already shows ${VERSION}."
-            exit 0
-          fi
-          git commit -m "docs: update version badge to v${VERSION}"
-          git push origin "HEAD:${{ github.event.repository.default_branch }}"
