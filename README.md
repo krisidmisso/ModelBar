@@ -32,7 +32,6 @@ ModelBar is a native macOS menu bar app that shows how much you use AI coding to
   | Claude Code | Token usage from local session transcripts |
   | Codex CLI | Token usage from local session logs |
   | OpenCode | Session usage and recorded cost from the local OpenCode database |
-  | Cursor | Detected only; Cursor has no documented local usage source |
 
 - Shows per-tool status, source location, last sync time, errors, and usage breakdowns by model, project, day, and session.
 - Lets you browse and filter individual records in Usage History.
@@ -67,7 +66,7 @@ Each release also includes a `.sha256` file if you want to verify a download:
 ```bash
 shasum -a 256 -c ModelBar-<version>-<arch>.zip.sha256
 ```
-
+__
 ## Build from source
 
 Requires macOS 14.0 or later and Xcode 26 or later (Swift 6).
@@ -100,19 +99,6 @@ xcodebuild test -project ModelBar.xcodeproj -scheme ModelBar -destination 'platf
 xcodebuild test -project ModelBar.xcodeproj -scheme ModelBar -destination 'platform=macOS' \
   -derivedDataPath /tmp/ModelBarDD -only-testing:ModelBarUITests
 ```
-
-## Releasing
-
-Push a version tag to run the macOS release workflow:
-
-```bash
-git tag v1.2.3
-git push origin v1.2.3
-```
-
-The workflow runs the unit tests in the Release configuration, builds and ad-hoc signs one app per architecture, packages each with `install.sh`, `uninstall.sh`, and `INSTALL.txt`, and attaches the ZIPs and checksums to a GitHub Release. To re-release an existing tag, run the Release workflow from the Actions tab with the tag as input.
-
-After a successful release, the workflow updates the version badge at the top of this README on the default branch.
 
 ## License
 
