@@ -19,7 +19,10 @@ concurrency:
 
 jobs:
   release:
-    runs-on: macos-26
+    # Use the Intel macOS 26 pool: GitHub's arm64 macOS runners can hit
+    # capacity constraints and leave jobs unacquired. The build still emits
+    # both arm64 and x86_64 slices explicitly below.
+    runs-on: macos-26-intel
     timeout-minutes: 60
     outputs:
       version: ${{ steps.resolve.outputs.version }}
