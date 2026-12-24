@@ -5,13 +5,23 @@ struct CostTypeBadge: View {
     let costType: CostType
 
     var body: some View {
-        Label(costType.displayName, systemImage: costType.systemImage)
+        if let helpText = costType.badgeHelp {
+            badge.help(helpText)
+        } else {
+            badge
+        }
+    }
+
+    private var badge: some View {
+        Label(costType.badgeTitle, systemImage: costType.systemImage)
             .labelStyle(.titleAndIcon)
             .font(.caption2.weight(.medium))
             .padding(.horizontal, 6)
             .padding(.vertical, 2)
             .foregroundStyle(costType.tint)
             .background(costType.tint.opacity(0.14), in: Capsule())
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(costType.badgeTitle)
     }
 }
 
@@ -21,6 +31,23 @@ extension CostType {
         case .providerReported: "Reported"
         case .calculated: "Estimated"
         case .unknown: "Unknown"
+        }
+    }
+
+    var badgeTitle: String {
+        switch self {
+        case .providerReported: "Reported"
+        case .calculated: "Estimated"
+        case .unknown: "Cost unavailable"
+        }
+    }
+
+    var badgeHelp: String? {
+        switch self {
+        case .providerReported, .calculated:
+            nil
+        case .unknown:
+            "No reliable cost was reported for this request, so it is excluded from spend totals."
         }
     }
 

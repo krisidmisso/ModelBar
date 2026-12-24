@@ -175,12 +175,17 @@ private struct HistoryRow: View {
 
                 Spacer()
 
-                Text(costText)
-                    .font(.callout.weight(.medium))
-                    .monospacedDigit()
+                if record.costType == .unknown {
+                    CostTypeBadge(costType: .unknown)
+                        .accessibilityIdentifier(AccessibilityID.costBadge(.unknown))
+                } else if let cost = record.costUSD {
+                    Text(MenuBarLabelFormatter.cost(cost))
+                        .font(.callout.weight(.medium))
+                        .monospacedDigit()
 
-                CostTypeBadge(costType: record.costType)
-                    .accessibilityIdentifier(AccessibilityID.costBadge(record.costType))
+                    CostTypeBadge(costType: record.costType)
+                        .accessibilityIdentifier(AccessibilityID.costBadge(record.costType))
+                }
             }
 
             HStack(spacing: 14) {
@@ -220,12 +225,5 @@ private struct HistoryRow: View {
             .foregroundStyle(.secondary)
         }
         .padding(.vertical, 4)
-    }
-
-    private var costText: String {
-        guard let cost = record.costUSD, record.costType != .unknown else {
-            return "Unknown cost"
-        }
-        return MenuBarLabelFormatter.cost(cost)
     }
 }

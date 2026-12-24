@@ -243,5 +243,10 @@ final class ModelBarUITests: XCTestCase {
                 "History should show the \(costType) cost badge"
             )
         }
+        XCTAssertEqual(
+            element(ID.costBadge("unknown"), in: app).label,
+            "Cost unavailable",
+            "Unknown-cost history rows should show a single Cost unavailable badge"
+        )
     }
 }
